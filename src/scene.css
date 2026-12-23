@@ -1128,3 +1128,7 @@
     transform: translateY(46px);
   }
 }
+/* A remembered line is longer. The town has room for it on the right. */
+.world[data-page='Town'] .tale span {
+  max-width: min(400px, 74vw);
+}
