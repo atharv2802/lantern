@@ -1,0 +1,6 @@
+# Lantern lives in Tandem's Supabase project. Never run "config push" or "db push" from here:
+# sign-in settings and the migration history belong to Tandem. See README.md.
+project_id = "lantern"
+
+[functions.lantern-news]
+verify_jwt = false # the function checks the session itself

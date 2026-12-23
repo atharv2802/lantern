@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ExternalLink, X } from 'lucide-react'
 import {
-  dateTitle,
-  day,
-  isBoth,
-  members,
-  type Draft,
-  type Kind,
-  type Member,
-  type Wish,
-} from './data'
-import { Kinds } from './shared'
-import { Lamp } from './Scene'
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
+import { X } from 'lucide-react'
+import { dateTitle, day, isBoth, type Draft, type Kind, type Member, type Wish } from './data'
+import { colorOf, Lamp } from './Scene'
+import { Kinds, Name } from './shared'
+
+/* What went wrong with the last change, shown inside the open sheet. */
+export const Trouble = createContext('')
 
 export function Sheet({
   title,
@@ -23,10 +25,11 @@ export function Sheet({
   title: string
   detail?: string
   close: () => void
-  submit?: (form: FormData) => void
+  submit: (form: FormData) => void
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const trouble = useContext(Trouble)
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
@@ -42,7 +45,7 @@ export function Sheet({
       <form
         onSubmit={(ev: FormEvent<HTMLFormElement>) => {
           ev.preventDefault()
-          submit?.(new FormData(ev.currentTarget))
+          submit(new FormData(ev.currentTarget))
         }}
       >
         <div className="sectionHead">
@@ -53,6 +56,7 @@ export function Sheet({
         </div>
         {detail && <p>{detail}</p>}
         {children}
+        {trouble && <p role="alert">{trouble}</p>}
       </form>
     </dialog>
   )
@@ -61,21 +65,20 @@ export function Sheet({
 export function Editor({
   wish,
   me,
+  other,
   close,
   save,
   change,
-  remove,
 }: {
   wish: Partial<Wish>
   me: Member
+  other: Member
   close: () => void
   save: (draft: Draft, done_on: string | null) => void
-  change: (patch: Partial<Wish>, message: string) => void
-  remove: () => void
+  change: (action: 'undo' | 'pass' | 'delete', message: string) => void
 }) {
   const saved = Boolean(wish.id)
   const wants = wish.wants ?? []
-  const other = members.find((m) => m !== me)!
   return (
     <Sheet
       title={wish.done_on ? 'Done together' : saved ? 'Wish' : 'Add a wish'}
@@ -91,30 +94,11 @@ export function Editor({
       close={close}
       submit={(form) => {
         const text = (name: string) => String(form.get(name) ?? '').trim()
-        save(
-          {
-            name: text('name'),
-            kind: text('kind') as Kind,
-            link: text('link'),
-            note: text('note'),
-          },
-          text('done_on') || null,
-        )
+        const draft = { name: text('name'), kind: text('kind') as Kind, note: text('note') }
+        save(draft, text('done_on') || null)
       }}
     >
-      <label>
-        What is it?
-        <input
-          name="name"
-          required
-          pattern=".*\S.*"
-          title="Give it a name"
-          maxLength={80}
-          defaultValue={wish.name}
-          placeholder="A café, a film, a trip, a lamp"
-          autoFocus={!saved}
-        />
-      </label>
+      <Name value={wish.name} focus={!saved} />
       <Kinds value={wish.kind} />
       {wish.done_on && (
         <label>
@@ -122,18 +106,6 @@ export function Editor({
           <input name="done_on" type="date" required max={day()} defaultValue={wish.done_on} />
         </label>
       )}
-      <label>
-        Link
-        <input
-          name="link"
-          type="url"
-          pattern="https?://.+"
-          title="A link starts with https://"
-          maxLength={500}
-          defaultValue={wish.link}
-          placeholder="Optional"
-        />
-      </label>
       <label>
         Notes
         <input
@@ -143,12 +115,6 @@ export function Editor({
           placeholder="Where it is, or why you like it"
         />
       </label>
-      {wish.link && (
-        <a className="link" href={wish.link} target="_blank" rel="noreferrer">
-          <ExternalLink />
-          Open the link
-        </a>
-      )}
       <div className="actions">
         <button className="btn" type="submit">
           Save
@@ -157,7 +123,7 @@ export function Editor({
           <button
             type="button"
             className="quiet"
-            onClick={() => change({ done_on: null }, 'Back with the wishes')}
+            onClick={() => change('undo', 'Back with the wishes')}
           >
             Not done yet
           </button>
@@ -166,12 +132,7 @@ export function Editor({
             <button
               type="button"
               className="quiet"
-              onClick={() =>
-                change(
-                  { wants: wants.filter((id) => id !== me.id) },
-                  `Now it is just ${other.name}’s`,
-                )
-              }
+              onClick={() => change('pass', `Now it is just ${other.name}’s`)}
             >
               Not for me now
             </button>
@@ -182,12 +143,43 @@ export function Editor({
             type="button"
             className="danger"
             onClick={() => {
-              if (confirm(`Delete ${wish.name} for both of you?`)) remove()
+              if (confirm(`Delete ${wish.name} for both of you?`)) change('delete', 'Deleted')
             }}
           >
             Delete
           </button>
         )}
+      </div>
+    </Sheet>
+  )
+}
+
+/* Nearly the same name as something already there. Only the person knows. */
+export function Same({
+  draft,
+  twin,
+  close,
+  yes,
+  no,
+}: {
+  draft: Draft
+  twin: Wish
+  close: () => void
+  yes: () => void
+  no: () => void
+}) {
+  return (
+    <Sheet
+      title="Is it the same one?"
+      detail={`“${twin.name}” is already on your list, under ${twin.kind}.`}
+      close={close}
+      submit={yes}
+    >
+      <div className="actions">
+        <button className="btn">Yes, the same</button>
+        <button type="button" className="quiet" onClick={no}>
+          No, add “{draft.name.trim()}”
+        </button>
       </div>
     </Sheet>
   )
@@ -231,18 +223,21 @@ const shuffle = <T,>(items: T[]) =>
 /* One café or film for this evening: what both want first, then the other person's wishes. */
 export function Tonight({
   wishes,
+  members,
   me,
+  other,
   close,
   choose,
   add,
 }: {
   wishes: Wish[]
+  members: Member[]
   me: Member
+  other: Member
   close: () => void
   choose: (wish: Wish) => void
   add: () => void
 }) {
-  const other = members.find((m) => m !== me)!
   const [picks] = useState(() => {
     const free = shuffle(
       wishes.filter(
@@ -263,28 +258,21 @@ export function Tonight({
       </Sheet>
     )
   const wish = picks[index % picks.length]
-  const both = isBoth(wish)
   return (
     <Sheet title="How about…" close={close} submit={() => choose(wish)}>
       <div className="pick" key={wish.id} aria-live="polite">
         <svg viewBox="-60 -62 120 116" aria-hidden>
-          <Lamp color={both ? 'gold' : wish.wants[0] === members[0].id ? 'sprig' : 'luna'} />
+          <Lamp color={colorOf(wish, members)} />
         </svg>
         <strong>{wish.name}</strong>
         <small>{[wish.kind, wish.note].filter(Boolean).join(' · ')}</small>
         <p>
-          {both
+          {isBoth(wish)
             ? 'You both want this one.'
             : wish.wants[0] === me.id
               ? `This one is yours. Will ${other.name} come along?`
               : `${other.name} wants this one. Are you in?`}
         </p>
-        {wish.link && (
-          <a className="link" href={wish.link} target="_blank" rel="noreferrer">
-            <ExternalLink />
-            Open the link
-          </a>
-        )}
       </div>
       <div className="actions">
         <button className="btn">Let’s do this</button>

@@ -2,26 +2,27 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { createRoot } from 'react-dom/client'
 import { ArrowRight, Check, House, MapPin, Moon, Plus, Sparkles, Sun } from 'lucide-react'
 import {
+  act,
   add,
   dateTitle,
   day,
+  db,
+  edit,
   isBoth,
-  members,
-  patch,
-  plan,
-  read,
-  reset,
+  load,
+  practice,
   same,
-  want,
-  write,
   type Draft,
+  type Household,
   type Kind,
   type Member,
   type Wish,
 } from './data'
-import { DidIt, doneDetail, Editor, Sheet, Tonight } from './forms'
-import Scene, { Backdrop, plots, still, Tale } from './Scene'
-import { KindIcon, Kinds, Pair } from './shared'
+import { similar } from './names'
+import { DidIt, doneDetail, Editor, Same, Sheet, Tonight, Trouble } from './forms'
+import { canNotify, listening, signOut, start, startByDefault, stop } from './push'
+import Scene, { Backdrop, Maker, Outro, plots, still, Tale } from './Scene'
+import { KindIcon, Kinds, Name, Pair } from './shared'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/manrope'
 import './style.css'
@@ -34,11 +35,18 @@ function applyTheme(dark: boolean) {
 }
 applyTheme(localStorage.theme !== 'light')
 
+const Logo = () => (
+  <>
+    <img src="/lantern.svg" alt="" />
+    Lantern
+  </>
+)
 const pages = ['Home', 'Wishes', 'Town'] as const
 type Page = (typeof pages)[number]
 const icons = [House, Sparkles, MapPin]
 type Dialog =
   | { type: 'edit'; wish: Partial<Wish> }
+  | { type: 'same'; draft: Draft; twin: Wish }
   | { type: 'did'; wish: Wish }
   | { type: 'tonight' }
   | { type: 'people' }
@@ -50,11 +58,18 @@ const newest = (a: Wish, b: Wish) => b.added_at.localeCompare(a.added_at)
 const latest = (a: Wish, b: Wish) => b.done_on!.localeCompare(a.done_on!) || newest(a, b)
 const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`
 
-function App({ me, swap }: { me: Member; swap: () => void }) {
+function Home({
+  data: { members, wishes, ...data },
+  refresh,
+}: {
+  data: Household
+  refresh: () => Promise<Household>
+}) {
+  const me = members.find((m) => m.id === data.me)!
   const other = members.find((m) => m !== me)!
-  const [wishes, setWishes] = useState(read)
   const [page, setPage] = useState<Page>('Home')
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [trouble, setTrouble] = useState('')
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind | ''>('')
@@ -63,17 +78,11 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
   const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
 
   useEffect(() => {
-    const refresh = () => {
-      setVisible(!document.hidden)
-      setWishes(read())
-    }
-    addEventListener('storage', refresh)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      removeEventListener('storage', refresh)
-      document.removeEventListener('visibilitychange', refresh)
-    }
+    const look = () => setVisible(!document.hidden)
+    document.addEventListener('visibilitychange', look)
+    return () => document.removeEventListener('visibilitychange', look)
   }, [])
+  useEffect(startByDefault, [])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), 3000)
@@ -85,7 +94,9 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
   const both = open.filter(isBoth)
   const mine = open.filter((w) => !isBoth(w) && w.wants[0] === me.id)
   const theirs = open.filter((w) => !isBoth(w) && w.wants[0] === other.id)
+  const [first, second] = me === members[0] ? [mine, theirs] : [theirs, mine]
   const tonight = open.find((w) => w.plan_on === day())
+  const paid = open.find((w) => w.paid_on)
 
   // The first visit keeps the newest one back, so that there is a lantern to see land.
   const [seen, setSeen] = useState<Record<string, string>>(() => {
@@ -125,16 +136,32 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
     return () => clearTimeout(timer)
   }, [wishes, page, dialog, visible, seen])
 
-  /* My own changes are not news to me, except a lantern coming down. */
-  function act(change: (wishes: Wish[]) => Wish[], message = '') {
-    const next = write(change)
-    const old = stages(wishes)
-    const own = next.filter((w) => !w.done_on && old[w.id] !== stage(w))
-    setSeen({ ...seen, ...stages(own) })
-    setWishes(next)
-    setTold({ landed: [], line: '' })
-    setDialog(null)
-    setNotice(message)
+  function show(next: Dialog | null) {
+    setTrouble('')
+    setDialog(next)
+  }
+  const busy = useRef(false)
+  /* Make a change, then read everything again. My own changes are not news to me, except a
+     lantern coming down. */
+  async function run(task: () => Promise<string | void>, id = '', message = '') {
+    if (busy.current) return false
+    busy.current = true
+    try {
+      const changed = (await task()) ?? id
+      const next = await refresh()
+      const own = next.wishes.filter((w) => w.id === changed && !w.done_on)
+      setSeen((old) => ({ ...old, ...stages(own) }))
+      setTold({ landed: [], line: '' })
+      show(null)
+      setNotice(message)
+      return true
+    } catch (e) {
+      if (dialog) setTrouble((e as Error).message)
+      else setNotice((e as Error).message)
+      return false
+    } finally {
+      busy.current = false
+    }
   }
   function navigate(next: Page) {
     setTold({ landed: [], line: '' })
@@ -142,36 +169,39 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
     setPage(next)
     scrollTo({ top: 0, behavior: 'instant' })
   }
-  function create(draft: Draft) {
+  /* The same name joins the wish that is there. A name that is only close asks first. */
+  async function create(draft: Draft, sure = false) {
     const twin = open.find((w) => same(w, draft))
-    act(
-      add(draft, me.id),
+    const near = !twin && !sure && open.find((w) => similar(w.name, draft.name))
+    if (near) {
+      show({ type: 'same', draft, twin: near })
+      return true
+    }
+    return run(
+      () => add(draft),
+      '',
       !twin
         ? 'A new lantern is up'
         : twin.wants.includes(me.id)
-          ? 'That one is already on your list'
+          ? `${twin.name} is already on your list`
           : `${other.name} wanted it too. It’s gold!`,
     )
   }
-  function quickAdd(ev: FormEvent<HTMLFormElement>) {
+  async function quickAdd(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault()
-    const form = new FormData(ev.currentTarget)
-    const text = String(form.get('text'))
-    const link = text.match(/https?:\/\/\S+/i)?.[0] ?? ''
-    const draft = {
-      name: text.replace(link, '').trim(),
-      kind: form.get('kind') as Kind,
-      link,
-      note: '',
-    }
-    ev.currentTarget.reset()
-    // A link alone does not say what the place is called.
-    if (draft.name && draft.name.length <= 80) create(draft)
-    else setDialog({ type: 'edit', wish: draft })
+    const form = ev.currentTarget
+    const values = new FormData(form)
+    const draft = { name: String(values.get('name')), kind: values.get('kind') as Kind, note: '' }
+    if (await create(draft)) form.reset()
   }
-  function finish(wish: Wish, date: string) {
-    navigate('Home')
-    act(patch(wish.id, { done_on: date, plan_on: null, wants: members.map((m) => m.id) }))
+  const join = (w: Wish) =>
+    run(
+      () => act(w.id, 'want'),
+      w.id,
+      w.wants.includes(me.id) ? `${w.name} is already on your list` : `You both want ${w.name}`,
+    )
+  async function finish(w: Wish, date: string) {
+    if (await run(() => act(w.id, 'done', date))) navigate('Home')
   }
   function toggleTheme() {
     applyTheme(!dark)
@@ -223,22 +253,15 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
         : []),
       ...(done.length ? [`${things(done.length)} done together so far.`] : []),
       ...(!open.length ? ['Hang up a lantern. What shall we do?'] : []),
+      ...(open.length && !both.length && !theirs.length && !done.length
+        ? [`${things(open.length)} on the list. A fine start!`]
+        : []),
     ]
   }
 
-  const meToo = (w: Wish) => (
-    <button
-      className={'me ' + (me === members[0] ? 'luna' : 'sprig')}
-      aria-label={'Me too: ' + w.name}
-      onClick={() => act(want(w.id, me.id), `You both want ${w.name}`)}
-    >
-      <Plus />
-      Me too
-    </button>
-  )
   const row = (w: Wish) => (
     <div key={w.id} className="row">
-      <button className="open" onClick={() => setDialog({ type: 'edit', wish: w })}>
+      <button className="open" onClick={() => show({ type: 'edit', wish: w })}>
         <KindIcon kind={w.kind} />
         <span className="label">
           <b>{w.name}</b>
@@ -250,7 +273,14 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
         </span>
       </button>
       {!isBoth(w) && w.wants[0] === other.id ? (
-        meToo(w)
+        <button
+          className={'me ' + other.color}
+          aria-label={'Me too: ' + w.name}
+          onClick={() => join(w)}
+        >
+          <Plus />
+          Me too
+        </button>
       ) : (
         <>
           <Pair of={members.filter((m) => w.wants.includes(m.id))} />
@@ -259,7 +289,7 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
               className="tick"
               title="We did it"
               aria-label={'We did it: ' + w.name}
-              onClick={() => setDialog({ type: 'did', wish: w })}
+              onClick={() => show({ type: 'did', wish: w })}
             >
               <Check />
             </button>
@@ -297,7 +327,12 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
       )
     )
   }
-  const nothing = <p className="empty">Nothing here. Try another word or kind.</p>
+  const nothing = (all: Wish[]) =>
+    !all.some(matches) && (
+      <p className="empty">
+        {all.length ? 'Nothing here. Try another word or kind.' : 'Nothing here yet.'}
+      </p>
+    )
   const tabs = pages.map((name, i) => {
     const Icon = icons[i]
     return (
@@ -310,7 +345,7 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
         <Icon />
         {name}
         {name === 'Wishes' && theirs.length > 0 && (
-          <b className={'badge ' + (me === members[0] ? 'luna' : 'sprig')}>{theirs.length}</b>
+          <b className={'badge ' + other.color}>{theirs.length}</b>
         )}
       </button>
     )
@@ -319,6 +354,7 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
   return (
     <div className="world" data-page={page}>
       <Scene
+        members={members}
         flying={wishes.filter((w) => !w.done_on || waiting.includes(w.id)).sort(newest)}
         done={town}
         landing={told.landed}
@@ -331,8 +367,7 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
       />
       <header className="head shell">
         <button className="word" onClick={() => navigate('Home')}>
-          <img src="/lantern.svg" alt="" />
-          Lantern
+          <Logo />
         </button>
         <nav className="nav">{tabs}</nav>
         <div className="right">
@@ -346,12 +381,12 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
           <button
             className="plus"
             aria-label="Add a wish"
-            onClick={() => setDialog({ type: 'edit', wish: {} })}
+            onClick={() => show({ type: 'edit', wish: {} })}
           >
             <Plus />
           </button>
-          <button aria-label="Who is using this" onClick={() => setDialog({ type: 'people' })}>
-            <Pair />
+          <button aria-label="You and settings" onClick={() => show({ type: 'people' })}>
+            <Pair of={members} />
           </button>
         </div>
       </header>
@@ -366,19 +401,16 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
               <div className="cta">
                 {tonight ? (
                   <>
-                    <button
-                      className="btn"
-                      onClick={() => setDialog({ type: 'did', wish: tonight })}
-                    >
+                    <button className="btn" onClick={() => show({ type: 'did', wish: tonight })}>
                       <Check />
                       We did it
                     </button>
-                    <button className="link" onClick={() => setDialog({ type: 'tonight' })}>
+                    <button className="link" onClick={() => show({ type: 'tonight' })}>
                       Something else
                     </button>
                   </>
                 ) : (
-                  <button className="btn" onClick={() => setDialog({ type: 'tonight' })}>
+                  <button className="btn" onClick={() => show({ type: 'tonight' })}>
                     <Sparkles />
                     What shall we do tonight?
                   </button>
@@ -387,11 +419,13 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
               {open.length > 0 && (
                 <div className="split">
                   <div className="bar" aria-hidden>
-                    {[
-                      ['sprig', me === members[0] ? mine : theirs] as const,
-                      ['gold', both] as const,
-                      ['luna', me === members[0] ? theirs : mine] as const,
-                    ].map(
+                    {(
+                      [
+                        ['sprig', first],
+                        ['gold', both],
+                        ['luna', second],
+                      ] as const
+                    ).map(
                       ([color, items]) =>
                         items.length > 0 && (
                           <i key={color} className={color} style={{ flex: items.length }} />
@@ -400,18 +434,42 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
                   </div>
                   <div className="who">
                     <span>
-                      <b>{(me === members[0] ? mine : theirs).length}</b> only {members[0].name}
+                      <b>{first.length}</b> only {members[0].name}
                     </span>
                     <span>
                       <b>{both.length}</b> both
                     </span>
                     <span>
-                      <b>{(me === members[0] ? theirs : mine).length}</b> only {members[1].name}
+                      <b>{second.length}</b> only {members[1].name}
                     </span>
                   </div>
                 </div>
               )}
             </section>
+            {paid && (
+              <section className="panel asked" aria-label="A payment in Tandem">
+                <KindIcon kind={paid.kind} />
+                <span className="label">
+                  <b>
+                    {paid.name}, {dateTitle(paid.paid_on!)}
+                  </b>
+                  <small>
+                    Tandem has a payment here.{' '}
+                    {paid.kind === 'Buy' ? 'Is it the one you wanted?' : 'Were you both there?'}
+                  </small>
+                </span>
+                <button
+                  className="quiet"
+                  onClick={() => run(() => act(paid.id, 'not_there', paid.paid_on!), paid.id)}
+                >
+                  Not this time
+                </button>
+                <button className="btn" onClick={() => finish(paid, paid.paid_on!)}>
+                  <Check />
+                  Yes, tick it off
+                </button>
+              </section>
+            )}
             <div className="grid">
               <section className="panel">
                 <div className="sectionHead">
@@ -439,18 +497,7 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
               <section className="panel">
                 <h2>Add a wish</h2>
                 <form className="quick" onSubmit={quickAdd}>
-                  <label>
-                    What is it?
-                    <input
-                      name="text"
-                      required
-                      pattern=".*\S.*"
-                      title="Give it a name"
-                      maxLength={600}
-                      autoComplete="off"
-                      placeholder="Paste a link or type a name"
-                    />
-                  </label>
+                  <Name />
                   <div>
                     <Kinds />
                     <button className="btn">Save</button>
@@ -475,7 +522,7 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
             <div className="title">
               <h1>{page}</h1>
               {page === 'Wishes' && (
-                <button className="btn" onClick={() => setDialog({ type: 'edit', wish: {} })}>
+                <button className="btn" onClick={() => show({ type: 'edit', wish: {} })}>
                   <Plus />
                   Add a wish
                 </button>
@@ -487,70 +534,74 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
                 {group('You both want', both)}
                 {group(`${other.name} would like`, theirs)}
                 {group('Only you, so far', mine)}
-                {!open.some(matches) && nothing}
+                {nothing(open)}
               </>
             ) : (
-              group('Done together', done) || nothing
+              <>
+                {group('Done together', done)}
+                {nothing(done)}
+              </>
             )}
           </>
         )}
-        <footer>Practice version · Made-up data, kept in this browser</footer>
+        {practice && <footer>Demo · Made-up data, kept in this browser</footer>}
+        <Maker />
       </main>
+      <Outro />
       <nav className="mnav">{tabs}</nav>
 
-      {dialog?.type === 'edit' && (
-        <Editor
-          wish={dialog.wish}
-          me={me}
-          close={() => setDialog(null)}
-          save={(draft, done_on) => {
-            const id = dialog.wish.id
-            if (id) act(patch(id, { ...draft, ...(done_on && { done_on }) }), 'Saved')
-            else create(draft)
-          }}
-          change={(change, message) => act(patch(dialog.wish.id!, change), message)}
-          remove={() => act((all) => all.filter((w) => w.id !== dialog.wish.id), 'Deleted')}
-        />
-      )}
-      {dialog?.type === 'did' && (
-        <DidIt
-          wish={dialog.wish}
-          close={() => setDialog(null)}
-          save={(date) => finish(dialog.wish, date)}
-        />
-      )}
-      {dialog?.type === 'tonight' && (
-        <Tonight
-          wishes={wishes}
-          me={me}
-          close={() => setDialog(null)}
-          choose={(w) => act(plan(w.id, me.id), `${w.name} it is!`)}
-          add={() => setDialog({ type: 'edit', wish: {} })}
-        />
-      )}
-      {dialog?.type === 'people' && (
-        <Sheet
-          title={`You are ${me.name}`}
-          detail={`This is a practice household. Be ${other.name} to see the other side, or open a second window and be both.`}
-          close={() => setDialog(null)}
-          submit={swap}
-        >
-          <div className="actions">
-            <button className="btn">Switch to {other.name}</button>
-            <button
-              type="button"
-              className="danger"
-              onClick={() => {
-                if (!confirm('Clear your changes and bring back the made-up list?')) return
-                reset()
-                location.reload()
-              }}
-            >
-              Start again
-            </button>
-          </div>
-        </Sheet>
-      )}
+      <Trouble value={trouble}>
+        {dialog?.type === 'edit' && (
+          <Editor
+            wish={dialog.wish}
+            me={me}
+            other={other}
+            close={() => show(null)}
+            save={(draft, done_on) => {
+              const { id } = dialog.wish
+              if (id) run(() => edit(id, draft, done_on), id, 'Saved')
+              else create(draft)
+            }}
+            change={(action, message) => {
+              const id = dialog.wish.id!
+              run(() => act(id, action), id, message)
+            }}
+          />
+        )}
+        {dialog?.type === 'same' && (
+          <Same
+            draft={dialog.draft}
+            twin={dialog.twin}
+            close={() => show(null)}
+            yes={() => join(dialog.twin)}
+            no={() => create(dialog.draft, true)}
+          />
+        )}
+        {dialog?.type === 'did' && (
+          <DidIt
+            wish={dialog.wish}
+            close={() => show(null)}
+            save={(date) => finish(dialog.wish, date)}
+          />
+        )}
+        {dialog?.type === 'tonight' && (
+          <Tonight
+            wishes={wishes}
+            members={members}
+            me={me}
+            other={other}
+            close={() => show(null)}
+            choose={(w) => run(() => act(w.id, 'plan'), w.id, `${w.name} it is!`)}
+            add={() => show({ type: 'edit', wish: {} })}
+          />
+        )}
+      </Trouble>
+      {dialog?.type === 'people' &&
+        (practice ? (
+          <Practice me={me} other={other} close={() => show(null)} />
+        ) : (
+          <You me={me} other={other} close={() => show(null)} />
+        ))}
       {notice && (
         <div role="status" className="notice">
           <Check />
@@ -561,20 +612,197 @@ function App({ me, swap }: { me: Member; swap: () => void }) {
   )
 }
 
-/* Who you are belongs to this window, so two windows can be two people. */
-function Household() {
-  const [me, setMe] = useState(members.find((m) => m.id === sessionStorage.me) ?? members[0])
-  function swap() {
-    const next = members.find((m) => m !== me)!
-    sessionStorage.me = next.id
-    setMe(next)
+/* In the demo, who you are belongs to this window, so two windows can be two people. */
+function Practice({ me, other, close }: { me: Member; other: Member; close: () => void }) {
+  async function change(what: 'swap' | 'reset') {
+    const household = await import('./practice')
+    household[what]()
+    location.reload()
   }
-  return <App key={me.id} me={me} swap={swap} />
+  return (
+    <Sheet
+      title={`You are ${me.name}`}
+      detail={`This is a made-up household. Be ${other.name} to see the other side, or open a second window and be both.`}
+      close={close}
+      submit={() => change('swap')}
+    >
+      <div className="actions">
+        <button className="btn">Switch to {other.name}</button>
+        <button
+          type="button"
+          className="danger"
+          onClick={() => {
+            if (confirm('Clear your changes and bring back the made-up list?')) change('reset')
+          }}
+        >
+          Start again
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+function You({ me, other, close }: { me: Member; other: Member; close: () => void }) {
+  const [on, setOn] = useState<boolean>()
+  const [trouble, setTrouble] = useState('')
+  useEffect(() => {
+    listening().then(setOn, () => setOn(false))
+  }, [])
+  async function attempt(task: () => Promise<void>) {
+    setTrouble('')
+    try {
+      await task()
+    } catch (e) {
+      setTrouble((e as Error).message)
+    }
+  }
+  async function toggle() {
+    if (on) {
+      await stop()
+      localStorage.quiet = '1'
+    } else {
+      await start()
+      localStorage.removeItem('quiet')
+    }
+    setOn(!on)
+  }
+  return (
+    <Trouble value={trouble}>
+      <Sheet
+        title={`Hello, ${me.name}`}
+        detail={
+          canNotify
+            ? `This device can tell you when ${other.name} adds, joins, picks or ticks off a wish.`
+            : 'For notifications on an iPhone, open Lantern in Safari, tap Share, then Add to Home Screen.'
+        }
+        close={close}
+        submit={() => attempt(toggle)}
+      >
+        <div className="actions">
+          {canNotify && (
+            <button className="btn" disabled={on === undefined}>
+              {on ? 'Turn notifications off' : 'Turn notifications on'}
+            </button>
+          )}
+          <button type="button" className="danger" onClick={() => attempt(signOut)}>
+            Sign out
+          </button>
+        </div>
+      </Sheet>
+    </Trouble>
+  )
+}
+
+function Login() {
+  const [message, setMessage] = useState('')
+  async function login(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault()
+    const form = new FormData(ev.currentTarget)
+    setMessage('Signing in…')
+    const { error } = await db!.auth.signInWithPassword({
+      email: String(form.get('email')).trim(),
+      password: String(form.get('password')),
+    })
+    if (error) setMessage(error.message)
+  }
+  return (
+    <form className="panel" onSubmit={login}>
+      <h1 className="word">
+        <Logo />
+      </h1>
+      <p>Use the same email and password as Tandem.</p>
+      <label>
+        Email
+        <input type="email" name="email" autoComplete="email" required />
+      </label>
+      <label>
+        Password
+        <input type="password" name="password" autoComplete="current-password" required />
+      </label>
+      <button className="btn">
+        Sign in
+        <ArrowRight />
+      </button>
+      {message && <small role="alert">{message}</small>}
+    </form>
+  )
+}
+
+function App() {
+  const [session, setSession] = useState(practice ? 'practice' : '')
+  const [data, setData] = useState<Household>()
+  const [trouble, setTrouble] = useState('')
+  const revision = useRef(0)
+  /* An older answer never replaces a newer one. */
+  async function refresh() {
+    const turn = ++revision.current
+    const next = await load()
+    if (turn === revision.current) {
+      setData(next)
+      setTrouble('')
+    }
+    return next
+  }
+  function look() {
+    if (!document.hidden) refresh().catch((e) => setTrouble(e.message))
+  }
+  useEffect(() => {
+    const listener = db?.auth.onAuthStateChange((_, s) => setSession(s?.user.id ?? ''))
+    return () => listener?.data.subscription.unsubscribe()
+  }, [])
+  useEffect(() => {
+    setData(undefined)
+    setTrouble('')
+    if (!session) return
+    look()
+    const timer = setInterval(look, 20000)
+    addEventListener('focus', look)
+    addEventListener('storage', look)
+    // Coming back to the Home Screen app does not always count as focus.
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      revision.current++
+      clearInterval(timer)
+      removeEventListener('focus', look)
+      removeEventListener('storage', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [session])
+
+  // Someone already looking at their list keeps it while the connection is away.
+  if (session && data) return <Home key={data.me} data={data} refresh={refresh} />
+  return (
+    <div className="world" data-page="Login">
+      <Scene />
+      <main className="shell login">
+        {!session ? (
+          <Login />
+        ) : (
+          <div className="panel">
+            <h1 className="word">
+              <Logo />
+            </h1>
+            <p role={trouble ? 'alert' : 'status'}>{trouble || 'Lighting the lanterns…'}</p>
+            {trouble && (
+              <div className="actions">
+                <button className="btn" onClick={look}>
+                  Try again
+                </button>
+                <button className="danger" onClick={() => db?.auth.signOut({ scope: 'local' })}>
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  )
 }
 
 createRoot(document.getElementById('root')!).render(
   <>
     <Backdrop />
-    <Household />
+    <App />
   </>,
 )

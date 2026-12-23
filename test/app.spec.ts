@@ -25,12 +25,12 @@ const wish = (i: number, more: object = {}) => ({
   id: 'w' + i,
   name: 'Wish number ' + i,
   kind: ['Eat', 'Watch', 'Go', 'Buy'][i % 4],
-  link: '',
   note: '',
   wants: [['kabir'], ['mira'], ['kabir', 'mira']][i % 3],
   added_at: new Date(Date.UTC(2026, 0, 1) + i * 36e5).toISOString(),
   plan_on: null,
   done_on: null,
+  paid_on: null,
   ...more,
 })
 
@@ -87,7 +87,7 @@ test('two windows, two people', async ({ page, context }) => {
   watch(mira)
   await page.goto('/')
   await mira.goto('/')
-  await button(mira, 'Who is using this').click()
+  await button(mira, 'You and settings').click()
   await button(mira, 'Switch to Mira').click()
   await expect(mira.getByRole('heading', { name: 'Kabir would like' })).toBeVisible()
 
@@ -100,35 +100,81 @@ test('two windows, two people', async ({ page, context }) => {
   await expect(page.locator('.sum')).toHaveText('5 things')
   await expect(mira.locator('.sum')).toHaveText('5 things')
   await expect(page.locator('.tale')).toContainText('Mira wants Board game bar too!')
-
-  // Asking for the same thing is a "me too", not a second row.
-  await page.getByLabel('What is it?').fill('  paper moon ramen ')
-  await button(page, 'Save').click()
-  await expect(page.getByRole('status')).toContainText('It’s gold!')
-  await expect(page.locator('.sum')).toHaveText('6 things')
 })
 
-test('a link asks for a name and must be a web address', async ({ page }) => {
+test('the same wish twice is one wish, however it is written', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('What is it?').fill('https://example.com/reel/abc')
+  const name = page.getByLabel('What is it?')
+  await name.fill('  PAPER   moon-ramen ')
   await button(page, 'Save').click()
+  await expect(page.getByRole('status')).toContainText('Mira wanted it too. It’s gold!')
+  await expect(page.locator('.sum')).toHaveText('4 things')
+  await expect(name).toHaveValue('')
+
+  await name.fill('mango tree CAFE')
+  await button(page, 'Save').click()
+  await expect(page.getByRole('status')).toContainText('Mango Tree Café is already on your list')
+
+  // A small slip in the spelling asks, and the answer decides.
+  const sheet = page.getByRole('dialog', { name: 'Is it the same one?' })
+  await name.fill('Mango Tre Cafe')
+  await button(page, 'Save').click()
+  await expect(sheet).toContainText('“Mango Tree Café” is already on your list, under Eat.')
+  await button(page, 'Yes, the same').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.locator('.sum')).toHaveText('4 things')
+  await name.fill('Rooftop pizzas')
+  await button(page, 'Save').click()
+  await button(page, 'No, add “Rooftop pizzas”').click()
+  await tab(page, 'Wishes').click()
+  await expect(page.locator('.row')).toHaveCount(10)
+
+  // Renaming one wish to another's name is refused, and says why.
+  await page.getByRole('button', { name: /^Rooftop pizzas/ }).click()
+  const editor = page.getByRole('dialog', { name: 'Wish' })
+  await editor.getByLabel('What is it?').fill('rooftop PIZZA')
+  await editor.getByRole('button', { name: 'Save' }).click()
+  await expect(editor.getByRole('alert')).toHaveText('That name is already on your list.')
+})
+
+test('a payment in Tandem asks once', async ({ page }) => {
+  await page.goto('/')
+  const asked = page.getByRole('region', { name: 'A payment in Tandem' })
+  await expect(asked).toContainText('Rooftop pizza')
+  await button(page, 'Not this time').click()
+  await expect(asked).toHaveCount(0)
+  await page.evaluate(() => localStorage.removeItem('wishes'))
+  await page.reload()
+  await button(page, 'Yes, tick it off').click()
+  await expect(asked).toHaveCount(0)
+  await expect(panel(page, '9 done together')).toContainText('Rooftop pizza')
+})
+
+test('the footnote is on every page', async ({ page }) => {
+  await page.goto('/')
+  for (const name of ['Home', 'Wishes', 'Town']) {
+    await tab(page, name).click()
+    await expect(page.getByRole('link', { name: /GitHub/ })).toBeVisible()
+  }
+})
+
+test('only a name can be added, never a link', async ({ page }) => {
+  await page.goto('/')
+  const name = page.getByLabel('What is it?')
+  await name.fill('https://example.com/reel/abc')
+  await button(page, 'Save').click()
+  expect(await name.evaluate((el: HTMLInputElement) => el.validity.patternMismatch)).toBe(true)
+  await button(page, 'Add a wish').first().click()
   const sheet = page.getByRole('dialog', { name: 'Add a wish' })
-  await expect(sheet.getByLabel('Link')).toHaveValue('https://example.com/reel/abc')
+  await expect(sheet.getByLabel('Link')).toHaveCount(0)
   await sheet.getByLabel('What is it?').fill('Tiny bakery')
-  await sheet.getByLabel('Link').fill('javascript:alert(1)')
-  await sheet.getByRole('button', { name: 'Save' }).click()
-  await expect(sheet).toBeVisible()
-  await sheet.getByLabel('Link').fill('https://example.com/reel/abc')
   await sheet.getByRole('button', { name: 'Save' }).click()
   await tab(page, 'Wishes').click()
-  await page.getByRole('button', { name: /Tiny bakery Eat/ }).click()
-  await expect(page.getByRole('link', { name: 'Open the link' })).toHaveAttribute(
-    'href',
-    'https://example.com/reel/abc',
-  )
+  await expect(page.locator('.row')).toHaveCount(10)
+  await page.getByRole('button', { name: /^Tiny bakery/ }).click()
   page.once('dialog', (d) => d.accept())
   await button(page, 'Delete').click()
-  await expect(page.getByText('Tiny bakery')).toHaveCount(0)
+  await expect(page.locator('.row')).toHaveCount(9)
 })
 
 test('a long list still fits', async ({ page }) => {

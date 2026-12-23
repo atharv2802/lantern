@@ -1,5 +1,5 @@
 import { Clapperboard, Coffee, ShoppingBag, Tent } from 'lucide-react'
-import { kinds, members, type Kind, type Member } from './data'
+import { kinds, type Kind, type Member } from './data'
 
 const looks: Record<Kind, [typeof Coffee, string, string]> = {
   Eat: [Coffee, '#fff0de', '#a45d22'],
@@ -16,24 +16,21 @@ export function KindIcon({ kind }: { kind: Kind }) {
   )
 }
 
-export function Avatar({ member }: { member: Member }) {
-  const alt = member !== members[0]
-  return (
-    <span title={member.name} aria-label={member.name} className={'av' + (alt ? ' s' : '')}>
-      <svg viewBox="0 0 30 18" aria-hidden>
-        <path
-          d={
-            alt
-              ? 'M7 20C1 12 0 1 5 0s7 9 8 18ZM17 18C17 8 20-1 25 0s4 12-2 20Z'
-              : 'M14 20q-1-5 0-9C7 12 3 8 2 3c7-1 11 1 13 6C17 2 22 0 29 1c-1 7-6 11-13 10q-1 5 0 9Z'
-          }
-        />
-      </svg>
-      {member.name[0]}
-    </span>
-  )
-}
-export const Pair = ({ of = members }: { of?: Member[] }) => (
+const Avatar = ({ member: { name, color } }: { member: Member }) => (
+  <span title={name} aria-label={name} className={'av ' + color}>
+    <svg viewBox="0 0 30 18" aria-hidden>
+      <path
+        d={
+          color === 'luna'
+            ? 'M7 20C1 12 0 1 5 0s7 9 8 18ZM17 18C17 8 20-1 25 0s4 12-2 20Z'
+            : 'M14 20q-1-5 0-9C7 12 3 8 2 3c7-1 11 1 13 6C17 2 22 0 29 1c-1 7-6 11-13 10q-1 5 0 9Z'
+        }
+      />
+    </svg>
+    {name[0].toUpperCase()}
+  </span>
+)
+export const Pair = ({ of }: { of: Member[] }) => (
   <span className="duo">
     {of.map((m) => (
       <Avatar key={m.id} member={m} />
@@ -68,3 +65,22 @@ export function Kinds({
     </div>
   )
 }
+
+/* What to call it. A link does not say what the place is, so only a name will do. */
+export const Name = ({ value, focus }: { value?: string; focus?: boolean }) => (
+  <label>
+    What is it?
+    <input
+      name="name"
+      required
+      pattern="(?!.*[Hh][Tt][Tt][Pp][Ss]?:\/\/).*\S.*"
+      title="Paste the name, not a link"
+      maxLength={80}
+      autoComplete="off"
+      autoCapitalize="words"
+      defaultValue={value}
+      placeholder="Paste or type its name"
+      autoFocus={focus}
+    />
+  </label>
+)

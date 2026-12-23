@@ -1,32 +1,89 @@
-/* A made-up household, kept in this browser. Two windows share it, one for each person. */
+import { createClient } from '@supabase/supabase-js'
+import { keyOf } from './names'
+
+export const showcase = import.meta.env.MODE === 'demo'
+const url = showcase ? '' : import.meta.env.VITE_SUPABASE_URL
+const key = showcase ? '' : import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+export const practice = showcase || (import.meta.env.DEV && !url && !key)
+export const db = !practice && url && key ? createClient(url, key) : null
+
 export const kinds = ['Eat', 'Watch', 'Go', 'Buy'] as const
 export type Kind = (typeof kinds)[number]
 export interface Member {
   id: string
   name: string
+  color: 'sprig' | 'luna'
 }
 export interface Wish {
   id: string
   name: string
   kind: Kind
-  link: string
   note: string
   wants: string[] // who would like it
   added_at: string
   plan_on: string | null // the evening they picked it for
   done_on: string | null
+  paid_on: string | null // Tandem saw a payment at a place with this name
 }
-export type Draft = Pick<Wish, 'name' | 'kind' | 'link' | 'note'>
+export type Draft = Pick<Wish, 'name' | 'kind' | 'note'>
+export interface Household {
+  me: string
+  members: Member[]
+  wishes: Wish[]
+}
+export type Action = 'want' | 'pass' | 'plan' | 'done' | 'undo' | 'not_there' | 'delete'
+export interface Api {
+  load(): Promise<{ me: string; members: { id: string; name: string }[]; wishes: Wish[] }>
+  add(draft: Draft): Promise<string>
+  act(id: string, action: Action, day?: string): Promise<void>
+  edit(id: string, draft: Draft, day: string | null): Promise<void>
+}
 
-export const members: Member[] = [
-  { id: 'kabir', name: 'Kabir' },
-  { id: 'mira', name: 'Mira' },
-]
-export const day = (offset = 0) => {
-  const date = new Date()
-  date.setDate(date.getDate() + offset)
-  return date.toLocaleDateString('en-CA') // YYYY-MM-DD, in local time
+export async function rpc<T = void>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!db) throw Error('Connect Supabase to use Lantern.')
+  const { data, error } = await db.rpc(name, args)
+  if (!error) return data
+  if (error.code === '23505') throw Error('That name is already on your list.')
+  if (error.code === 'P0002') throw Error('This one has just changed. Close it and look again.')
+  if (error.code === '42501') throw Error('This login does not belong to the household.')
+  throw Error('That did not work. Check your connection and try again.')
 }
+/* Tell the other person's phones. The change itself is already safe, so a failure is quiet. */
+const announce = () => void db?.functions.invoke('lantern-news').catch(() => {})
+const live: Api = {
+  load: () => rpc('lantern'),
+  async add({ name, kind, note }) {
+    const id = await rpc<string>('lantern_add', { title: name, sort: kind, detail: note })
+    announce()
+    return id
+  },
+  async act(id, action, day) {
+    await rpc('lantern_act', { target: id, action, day: day ?? null })
+    if (['want', 'plan', 'done'].includes(action)) announce()
+  },
+  edit: (id, { name, kind, note }, day) =>
+    rpc('lantern_edit', { target: id, title: name, sort: kind, detail: note, day }),
+}
+// The made-up household uses this file too, so it can only load after it.
+const api = practice ? import('./practice').then((m) => m.api) : live
+export const add: Api['add'] = async (...args) => (await api).add(...args)
+export const act: Api['act'] = async (...args) => (await api).act(...args)
+export const edit: Api['edit'] = async (...args) => (await api).edit(...args)
+export async function load(): Promise<Household> {
+  const { me, members, wishes } = await (await api).load()
+  // In order of name, as in Tandem, so each person is the same character in both.
+  return {
+    me,
+    wishes,
+    members: [...members]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((m, i) => ({ ...m, color: i ? 'luna' : 'sprig' })),
+  }
+}
+
+/* Dates are days in India, as in the database. */
+export const day = (offset = 0) =>
+  new Date(Date.now() + offset * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 export const dateTitle = (date: string) =>
   new Date(date + 'T00:00')
     .toLocaleDateString('en-GB', {
@@ -36,75 +93,6 @@ export const dateTitle = (date: string) =>
       year: date.startsWith(day().slice(0, 4)) ? undefined : 'numeric',
     })
     .replaceAll(' ', '\u00a0') // a date stays on one line
-export const isBoth = (w: Wish) => w.wants.length === members.length
+export const isBoth = (w: Wish) => w.wants.length > 1
 
-function sample(): Wish[] {
-  const [k, m] = members.map((x) => x.id)
-  const rows: [string, Kind, string, string[], number?][] = [
-    ['Mango Tree Café', 'Eat', 'Hill Road', [k, m]],
-    ['The Long Way Home', 'Watch', '2 h 4 min', [m, k]],
-    ['Cabin weekend', 'Go', '2 nights', [k, m]],
-    ['Paper Moon Ramen', 'Eat', 'Old Market', [m]],
-    ['Night garden walk', 'Go', 'Lake side', [m]],
-    ['A reading lamp', 'Buy', 'For the corner', [m]],
-    ['Rooftop pizza', 'Eat', 'The one with the swing', [k]],
-    ['Robots in the Rain', 'Watch', 'Animated, 95 min', [k]],
-    ['Pottery class', 'Go', 'Sunday mornings', [k]],
-    ['Little Fern Café', 'Eat', 'Window seat', [k, m], -4],
-    ['Moonlit Harbour', 'Watch', '', [m, k], -10],
-    ['Lighthouse drive', 'Go', '', [k, m], -23],
-    ['Camping by the lake', 'Go', '', [k, m], -31],
-    ['The blue armchair', 'Buy', '', [m, k], -52],
-    ['Dosa on the corner', 'Eat', '', [k, m], -60],
-    ['The Clockmaker', 'Watch', '', [m, k], -75],
-    ['Sunrise trek', 'Go', '', [k, m], -96],
-  ]
-  return rows.map(([name, kind, note, wants, done], i) => ({
-    id: 'sample-' + i,
-    name,
-    kind,
-    note,
-    wants,
-    link: '',
-    added_at: new Date(Date.now() - (i + 1) * 36e5 * 20).toISOString(),
-    plan_on: null,
-    done_on: done ? day(done) : null,
-  }))
-}
-
-export function read(): Wish[] {
-  if (!localStorage.wishes) localStorage.wishes = JSON.stringify(sample())
-  return JSON.parse(localStorage.wishes)
-}
-/* Always starts from what is stored, so the other window's changes are never lost. */
-export function write(change: (wishes: Wish[]) => Wish[]) {
-  const next = change(read())
-  localStorage.wishes = JSON.stringify(next)
-  return next
-}
-export function reset() {
-  for (const key of ['wishes', ...members.map((m) => 'seen:' + m.id)]) localStorage.removeItem(key)
-}
-
-export const patch = (id: string, change: Partial<Wish>) => (wishes: Wish[]) =>
-  wishes.map((w) => (w.id === id ? { ...w, ...change } : w))
-export const want = (id: string, me: string) => (wishes: Wish[]) =>
-  wishes.map((w) => (w.id === id ? { ...w, wants: [...new Set([...w.wants, me])] } : w))
-export const same = (a: Draft, b: Draft) =>
-  a.kind === b.kind && a.name.trim().toLowerCase() === b.name.trim().toLowerCase()
-/* Wishing for something already on the list is a "me too". */
-export const add = (draft: Draft, me: string) => (wishes: Wish[]) => {
-  const twin = wishes.find((w) => !w.done_on && same(w, draft))
-  if (twin) return want(twin.id, me)(wishes)
-  const wish: Wish = {
-    ...draft,
-    id: crypto.randomUUID(),
-    wants: [me],
-    added_at: new Date().toISOString(),
-    plan_on: null,
-    done_on: null,
-  }
-  return [wish, ...wishes]
-}
-export const plan = (id: string, me: string) => (wishes: Wish[]) =>
-  want(id, me)(wishes).map((w) => ({ ...w, plan_on: w.id === id ? day() : null }))
+export const same = (a: Draft, b: Draft) => a.kind === b.kind && keyOf(a.name) === keyOf(b.name)

@@ -1,8 +1,10 @@
 node_modules
 dist
+dist-test
 .env*
 !.env.example
 .scratch
 .DS_Store
 test-results
 playwright-report
+supabase/.temp
