@@ -1,4 +1,6 @@
 import { day, same, type Api, type Kind, type Wish } from './data'
+import cake from './samples/cake.svg'
+import lighthouse from './samples/lighthouse.svg'
 
 /* A made-up household, kept in this browser. Two windows share it, one for each person. */
 const members = [
@@ -6,6 +8,8 @@ const members = [
   { id: 'mira', name: 'Mira' },
 ]
 const me = () => members.find((m) => m.id === sessionStorage.me)?.id ?? members[0].id
+
+const samples: Record<string, string> = { 'Little Fern Café': cake, 'Lighthouse drive': lighthouse }
 
 function sample(): Wish[] {
   const [k, m] = members.map((x) => x.id)
@@ -39,6 +43,7 @@ function sample(): Wish[] {
     plan_on: name === 'Cabin weekend' ? day(5) : null,
     done_on: done ? day(done) : null,
     memory,
+    photo: name in samples ? name : '',
     paid_on: name === 'Rooftop pizza' ? day(-1) : null,
   }))
 }
@@ -67,7 +72,7 @@ export const api: Api = {
     }
     const id = crypto.randomUUID()
     const wish = { id, wants: [me()], added_at: new Date().toISOString() }
-    const empty = { plan_on: null, done_on: null, memory: '', paid_on: null }
+    const empty = { plan_on: null, done_on: null, memory: '', photo: '', paid_on: null }
     write([{ ...draft, name: tidy(draft.name), ...wish, ...empty }, ...read()])
     return id
   },
@@ -103,11 +108,30 @@ export const api: Api = {
     if (!done_on && date) await api.act(id, 'plan', date)
     else if (plan_on && plan_on >= day()) await api.act(id, 'unplan')
   },
+  async photo(id, pictures) {
+    const image = pictures ? crypto.randomUUID() : ''
+    const before = read().find((w) => w.id === id)?.photo
+    if (pictures)
+      try {
+        localStorage['photo:' + image] = await text(pictures.large)
+      } catch {
+        throw Error('This demo has no room for more photos.')
+      }
+    update(id, () => ({ photo: image }))
+    localStorage.removeItem('photo:' + before)
+  },
+  picture: async (image) => samples[image] ?? localStorage['photo:' + image],
 }
+const text = (file: Blob) =>
+  new Promise<string>((done) => {
+    const reader = new FileReader()
+    reader.onload = () => done(reader.result as string)
+    reader.readAsDataURL(file)
+  })
 export function swap() {
   sessionStorage.me = members.find((m) => m.id !== me())!.id
 }
 export function reset() {
-  for (const name of ['wishes', ...members.map((m) => 'seen:' + m.id)])
-    localStorage.removeItem(name)
+  for (const name of Object.keys(localStorage))
+    if (/^(wishes$|seen:|photo:)/.test(name)) localStorage.removeItem(name)
 }

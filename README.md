@@ -15,6 +15,7 @@ A sprout and a bunny live on the back of a sleepy whale. A lantern has the colou
 - **What shall we do tonight?** picks a café or a film. What you both want comes first.
 - **Pick a day** for a wish. The pair count down to it, both phones hear about it that morning, and once the day has passed Lantern asks if you did it.
 - **A line to remember.** Add one when you tick something off, and tap its building to read it again. **Again!** hangs up a new lantern for a place you loved.
+- **A photo**, if you like, for anything you have done. Your phone shrinks it and removes the hidden location first. It is private to the two of you.
 - **A gentle nudge.** On the first weekend of a month, Lantern brings up one thing you have both wanted for two months or more.
 - **Were you both there?** Lantern shares its sign-in and database with [Tandem](https://tandem-31s.pages.dev/demo/), an expense tracker. If a payment there has the name of a wish, Lantern asks once whether to tick it off.
 - **Notifications** tell the other person when you add, join, pick or tick off a wish. On an iPhone, add Lantern to the Home Screen first.
@@ -45,7 +46,14 @@ Lantern is a second set of tables inside Tandem's Supabase project, so host Tand
    $$);
    ```
 
-6. `npm run build`, and publish `dist` on any static host.
+6. For photos, turn on R2 in Cloudflare and run `npx wrangler r2 bucket create lantern-photos`. Keep the bucket private. Then give the site its database, with the same two values as in step 2:
+
+   ```sh
+   npx wrangler pages secret put SUPABASE_URL
+   npx wrangler pages secret put SUPABASE_PUBLISHABLE_KEY
+   ```
+
+7. `npm run build`, then `npx wrangler pages deploy`. The function in `functions/photos` guards the photos, so the site needs Cloudflare Pages.
 
 ## License
 

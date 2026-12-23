@@ -585,6 +585,67 @@ dialog form > p {
   flex: 1;
   height: 44px;
 }
+img.logo {
+  object-fit: cover;
+}
+.photo {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  max-width: 100%;
+  max-height: 56dvh;
+  border-radius: 16px;
+}
+div.photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--soft);
+  color: var(--dim);
+}
+blockquote {
+  font: 600 17px/1.45 'Manrope Variable';
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.photoField {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 18px;
+}
+.photoField .photo {
+  max-height: 180px;
+}
+.photoField .photo ~ * {
+  flex: none;
+}
+.photoField label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px dashed var(--edge);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.photoField label svg {
+  width: 18px;
+}
+.photoField label:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.photoField input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
 .quiet {
   color: var(--dim);
   font-size: 13px;

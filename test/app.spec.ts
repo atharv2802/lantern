@@ -259,6 +259,78 @@ test('a line to remember, and once more', async ({ page }) => {
   await expect(panel(page, 'Only you, so far')).toContainText('Mango Tree Café')
 })
 
+/* A camera photo, with the place it was taken hidden inside. */
+async function camera(page: Page) {
+  const shot = await page.screenshot({ type: 'jpeg' })
+  const hidden = Buffer.from('Exif\0\0HIDDEN-PLACE-12.97N-77.59E')
+  const head = Buffer.from([0xff, 0xe1, 0, hidden.length + 2])
+  const buffer = Buffer.concat([shot.subarray(0, 2), head, hidden, shot.subarray(2)])
+  return { name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer }
+}
+
+test('a photo of something they did', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'We did it: Mango Tree Café').click()
+  await page.getByLabel('A line to remember').fill('It rained for hours')
+  // Something that is not a photo is refused, and nothing is ticked off.
+  const file = page.getByLabel('Add a photo')
+  await file.setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no') })
+  await button(page, 'We did it').click()
+  await expect(page.getByRole('alert')).toContainText('could not be opened')
+  await page.getByLabel('Change photo').setInputFiles(await camera(page))
+  await expect(page.getByAltText('The photo you chose')).toBeVisible()
+  await button(page, 'We did it').click()
+
+  const row = panel(page, '9 done together').locator('.row', { hasText: 'Mango' })
+  await expect(row.locator('img.logo')).toBeVisible()
+  const kept = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith('photo:'))
+        .map((key) => atob(localStorage[key].split(',')[1])),
+    )
+  expect(await kept()).toHaveLength(1)
+  expect((await kept())[0]).not.toContain('HIDDEN')
+
+  // The row opens it, with the day and their line.
+  await row.locator('.open').click()
+  const album = page.getByRole('dialog', { name: 'Mango Tree Café' })
+  await expect(album.getByAltText('Mango Tree Café')).toBeVisible()
+  await expect(album).toContainText('“It rained for hours”')
+
+  // Changing it leaves one, and removing it brings the coffee cup back.
+  await button(page, 'Edit').click()
+  await expect(page.getByAltText('The photo so far')).toBeVisible()
+  await page.getByLabel('Change photo').setInputFiles('docs/overview.png')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await kept()).toHaveLength(1)
+  await row.locator('.open').click()
+  const size = await album
+    .getByAltText('Mango Tree Café')
+    .evaluate((el: HTMLImageElement) => [el.naturalWidth, el.naturalHeight])
+  expect(Math.max(...size)).toBe(1600)
+  await button(page, 'Edit').click()
+  await button(page, 'Remove photo').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(row.locator('svg').first()).toBeVisible()
+  await expect(row.locator('img')).toHaveCount(0)
+  expect(await kept()).toHaveLength(0)
+})
+
+test('a building opens its photo', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.landing')).not.toHaveCount(0)
+  await tab(page, 'Town').click()
+  await page.waitForTimeout(1000)
+  const box = (await page.locator('.plot .wall2').last().boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  const album = page.getByRole('dialog', { name: 'Little Fern Café' })
+  await expect(album.getByAltText('Little Fern Café')).toBeVisible()
+  await expect(album).toContainText('Two slices of cake')
+  expect(await sideways(page)).toBe(0)
+})
+
 test('the footnote is on every page', async ({ page }) => {
   await page.goto('/')
   for (const name of ['Home', 'Wishes', 'Town']) {

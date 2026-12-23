@@ -7,10 +7,10 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
-import { X } from 'lucide-react'
+import { Camera, X } from 'lucide-react'
 import { dateTitle, day, isBoth, type Draft, type Kind, type Member, type Wish } from './data'
 import { colorOf, Lamp } from './Scene'
-import { Kinds, Name } from './shared'
+import { Kinds, Name, Photo } from './shared'
 
 /* What went wrong with the last change, shown inside the open sheet. */
 export const Trouble = createContext('')
@@ -56,9 +56,77 @@ export function Sheet({
         </div>
         {detail && <p>{detail}</p>}
         {children}
-        {trouble && <p role="alert">{trouble}</p>}
+        {trouble && <p role={trouble.endsWith('…') ? 'status' : 'alert'}>{trouble}</p>}
       </form>
     </dialog>
+  )
+}
+
+/* A new photo, null to take the old one away, or nothing to change. */
+export type Chosen = File | null | undefined
+const chosen = (form: FormData): Chosen => {
+  const file = form.get('photo')
+  return file instanceof File && file.size ? file : form.get('drop') ? null : undefined
+}
+function PhotoField({ image }: { image?: string }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [preview, setPreview] = useState('')
+  const [gone, setGone] = useState(false)
+  const kept = image && !gone
+  useEffect(() => () => URL.revokeObjectURL(preview), [preview])
+  return (
+    <div className="photoField">
+      {preview ? (
+        <img className="photo" src={preview} alt="The photo you chose" />
+      ) : (
+        kept && <Photo image={image} alt="The photo so far" />
+      )}
+      <label>
+        <Camera />
+        {preview || kept ? 'Change photo' : 'Add a photo'}
+        <input
+          ref={input}
+          name="photo"
+          type="file"
+          accept="image/*"
+          onChange={(ev) => {
+            const file = ev.target.files?.[0]
+            setPreview(file ? URL.createObjectURL(file) : '')
+          }}
+        />
+      </label>
+      {(preview || kept) && (
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            input.current!.value = ''
+            setPreview('')
+            setGone(true)
+          }}
+        >
+          Remove photo
+        </button>
+      )}
+      <input type="hidden" name="drop" value={image && gone ? 'yes' : ''} />
+    </div>
+  )
+}
+
+/* The photo of something they did, with its day and their line. */
+export function Album({ wish, close, edit }: { wish: Wish; close: () => void; edit: () => void }) {
+  return (
+    <Sheet title={wish.name} detail={dateTitle(wish.done_on!)} close={close} submit={edit}>
+      <Photo image={wish.photo} alt={wish.name}>
+        <div className="photo" role="status">
+          Fetching the photo…
+        </div>
+      </Photo>
+      {wish.memory && <blockquote>“{wish.memory}”</blockquote>}
+      <div className="actions">
+        <button className="btn">Edit</button>
+      </div>
+    </Sheet>
   )
 }
 
@@ -74,7 +142,7 @@ export function Editor({
   me: Member
   other: Member
   close: () => void
-  save: (draft: Draft, day: string | null, memory?: string) => void
+  save: (draft: Draft, day: string | null, memory: string | undefined, photo: Chosen) => void
   change: (action: 'undo' | 'pass' | 'delete', message: string) => void
 }) {
   const saved = Boolean(wish.id)
@@ -96,7 +164,8 @@ export function Editor({
       submit={(form) => {
         const text = (name: string) => String(form.get(name) ?? '').trim()
         const draft = { name: text('name'), kind: text('kind') as Kind, note: text('note') }
-        save(draft, text('day') || null, wish.done_on ? text('memory') : undefined)
+        const memory = wish.done_on ? text('memory') : undefined
+        save(draft, text('day') || null, memory, chosen(form))
       }}
     >
       <Name value={wish.name} focus={!saved} />
@@ -108,6 +177,7 @@ export function Editor({
             <input name="day" type="date" required max={day()} defaultValue={wish.done_on} />
           </label>
           <Memory value={wish.memory} />
+          <PhotoField image={wish.photo} />
         </>
       )}
       {saved && !wish.done_on && (
@@ -216,20 +286,21 @@ export function DidIt({
   wish: Wish
   date?: string
   close: () => void
-  save: (date: string, memory: string) => void
+  save: (date: string, memory: string, photo: Chosen) => void
 }) {
   return (
     <Sheet
       title={wish.name}
       detail="Its lantern comes down and joins your town."
       close={close}
-      submit={(form) => save(String(form.get('day')), String(form.get('memory')))}
+      submit={(form) => save(String(form.get('day')), String(form.get('memory')), chosen(form))}
     >
       <label>
         When was it?
         <input name="day" type="date" required max={day()} defaultValue={date} />
       </label>
       <Memory />
+      <PhotoField />
       <div className="actions">
         <button className="btn" type="submit">
           We did it

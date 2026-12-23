@@ -1,5 +1,6 @@
+import { useEffect, useState, type ReactNode } from 'react'
 import { Clapperboard, Coffee, ShoppingBag, Tent } from 'lucide-react'
-import { kinds, type Kind, type Member } from './data'
+import { kinds, picture, type Kind, type Member } from './data'
 
 const looks: Record<Kind, [typeof Coffee, string, string]> = {
   Eat: [Coffee, '#fff0de', '#a45d22'],
@@ -14,6 +15,41 @@ export function KindIcon({ kind }: { kind: Kind }) {
       <Icon />
     </span>
   )
+}
+
+/* The children stand in until the photo is here. */
+export function Photo({
+  image,
+  small,
+  alt,
+  children,
+}: {
+  image: string
+  small?: boolean
+  alt: string
+  children?: ReactNode
+}) {
+  const [src, setSrc] = useState('')
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let wanted = true
+    setSrc('')
+    setFailed(false)
+    picture(image, small).then(
+      (address) => wanted && setSrc(address),
+      () => wanted && setFailed(true),
+    )
+    return () => {
+      wanted = false
+    }
+  }, [image, small])
+  if (failed && !small)
+    return (
+      <div className="photo" role="alert">
+        The photo did not load. Close this and try again.
+      </div>
+    )
+  return src ? <img className={small ? 'logo' : 'photo'} src={src} alt={alt} /> : children
 }
 
 const Avatar = ({ member: { name, color } }: { member: Member }) => (

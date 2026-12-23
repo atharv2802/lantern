@@ -20,6 +20,7 @@ import {
   edit,
   isBoth,
   load,
+  photo,
   practice,
   same,
   soon,
@@ -30,10 +31,21 @@ import {
   type Wish,
 } from './data'
 import { similar } from './names'
-import { DidIt, doneDetail, Editor, Same, Sheet, Tonight, Trouble } from './forms'
+import { shrink } from './photos'
+import {
+  Album,
+  type Chosen,
+  DidIt,
+  doneDetail,
+  Editor,
+  Same,
+  Sheet,
+  Tonight,
+  Trouble,
+} from './forms'
 import { canNotify, listening, signOut, start, startByDefault, stop } from './push'
 import Scene, { Backdrop, Maker, Outro, plots, still, Tale } from './Scene'
-import { KindIcon, Kinds, Name, Pair } from './shared'
+import { KindIcon, Kinds, Name, Pair, Photo } from './shared'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/manrope'
 import './style.css'
@@ -59,6 +71,7 @@ type Dialog =
   | { type: 'edit'; wish: Partial<Wish> }
   | { type: 'same'; draft: Draft; twin: Wish }
   | { type: 'did'; wish: Wish; date?: string }
+  | { type: 'album'; wish: Wish }
   | { type: 'tonight' }
   | { type: 'people' }
 
@@ -218,8 +231,18 @@ function Home({
       w.id,
       w.wants.includes(me.id) ? `${w.name} is already on your list` : `You both want ${w.name}`,
     )
-  async function finish(w: Wish, date: string, memory: string) {
-    if (await run(() => act(w.id, 'done', date, memory))) navigate('Home')
+  /* A photo that does not get through never stops the lantern from landing. */
+  async function finish(w: Wish, date: string, memory: string, file: Chosen) {
+    let lost = false
+    const ready = await run(async () => {
+      if (file) setTrouble('Sending the photo…')
+      const pictures = file && (await shrink(file))
+      await act(w.id, 'done', date, memory)
+      if (pictures) await photo(w.id, pictures).catch(() => (lost = true))
+    })
+    if (!ready) return
+    navigate('Home')
+    if (lost) setNotice('Done, but the photo did not get through. Open it to try again.')
   }
   function toggleTheme() {
     applyTheme(!dark)
@@ -284,8 +307,17 @@ function Home({
 
   const row = (w: Wish) => (
     <div key={w.id} className="row">
-      <button className="open" onClick={() => show({ type: 'edit', wish: w })}>
-        <KindIcon kind={w.kind} />
+      <button
+        className="open"
+        onClick={() => show({ type: w.done_on && w.photo ? 'album' : 'edit', wish: w })}
+      >
+        {w.done_on && w.photo ? (
+          <Photo image={w.photo} small alt="">
+            <KindIcon kind={w.kind} />
+          </Photo>
+        ) : (
+          <KindIcon kind={w.kind} />
+        )}
         <span className="label">
           <b>{w.name}</b>
           <small>
@@ -396,7 +428,10 @@ function Home({
         flying={wishes.filter((w) => !w.done_on || waiting.includes(w.id)).sort(newest)}
         done={town}
         landing={told.landed}
-        pick={setPicked}
+        pick={(w) => {
+          setPicked(w)
+          if (w.photo) show({ type: 'album', wish: w })
+        }}
       />
       <Tale
         key={page + told.lines.join() + (picked?.id ?? '') + (tonight?.id ?? '')}
@@ -607,16 +642,33 @@ function Home({
             me={me}
             other={other}
             close={() => show(null)}
-            save={(draft, date, memory) => {
+            save={(draft, date, memory, file) => {
               const { id, plan_on, done_on } = dialog.wish
               const picks = date && !done_on && date !== plan_on
               const message = picks ? `${dateTitle(date)} it is!` : 'Saved'
-              if (id) run(() => edit(id, draft, date, memory), id, message)
-              else create(draft)
+              if (!id) return create(draft)
+              run(
+                async () => {
+                  if (file) setTrouble('Sending the photo…')
+                  const pictures = file && (await shrink(file))
+                  await edit(id, draft, date, memory)
+                  if (pictures !== undefined) await photo(id, pictures)
+                },
+                id,
+                message,
+              )
             }}
             change={(action, message) => {
               const id = dialog.wish.id!
-              run(() => act(id, action), id, message)
+              const drop = action === 'delete' && dialog.wish.photo
+              run(
+                async () => {
+                  if (drop) await photo(id, null)
+                  await act(id, action)
+                },
+                id,
+                message,
+              )
             }}
           />
         )}
@@ -634,7 +686,14 @@ function Home({
             wish={dialog.wish}
             date={dialog.date}
             close={() => show(null)}
-            save={(date, memory) => finish(dialog.wish, date, memory)}
+            save={(date, memory, file) => finish(dialog.wish, date, memory, file)}
+          />
+        )}
+        {dialog?.type === 'album' && (
+          <Album
+            wish={dialog.wish}
+            close={() => show(null)}
+            edit={() => show({ type: 'edit', wish: dialog.wish })}
           />
         )}
         {dialog?.type === 'tonight' && (

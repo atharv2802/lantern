@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { keyOf } from './names'
+import type { Pictures } from './photos'
 
 export const showcase = import.meta.env.MODE === 'demo'
 const url = showcase ? '' : import.meta.env.VITE_SUPABASE_URL
@@ -24,6 +25,7 @@ export interface Wish {
   plan_on: string | null // the day they picked for it
   done_on: string | null
   memory: string // a line about it, once it is done
+  photo: string // the name of its photo, if it has one
   paid_on: string | null // Tandem saw a payment at a place with this name
 }
 export type Draft = Pick<Wish, 'name' | 'kind' | 'note'>
@@ -40,6 +42,10 @@ export interface Api {
   act(id: string, action: Action, day?: string, memory?: string): Promise<void>
   /* The day is when they did it, or plan to. */
   edit(id: string, draft: Draft, day: string | null, memory?: string): Promise<void>
+  /* Puts a photo on something they did, or takes it off. */
+  photo(id: string, pictures: Pictures | null): Promise<void>
+  /* An address the browser can show. */
+  picture(image: string, small: boolean): Promise<string>
 }
 
 export async function rpc<T = void>(name: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -53,6 +59,19 @@ export async function rpc<T = void>(name: string, args: Record<string, unknown> 
 }
 /* Tell the other person's phones. The change itself is already safe, so a failure is quiet. */
 const announce = () => void db?.functions.invoke('lantern-news').catch(() => {})
+/* Photos are private, so every request shows who is asking. */
+async function visit(path: string, method: string, body?: FormData) {
+  const { data } = await db!.auth.getSession()
+  const answer = await fetch('/photos/' + path, {
+    method,
+    body,
+    headers: { authorization: 'Bearer ' + data.session?.access_token },
+    signal: AbortSignal.timeout(60000),
+  }).catch(() => null)
+  if (!answer?.ok)
+    throw Error('The photo did not get through. Check your connection and try again.')
+  return answer.blob()
+}
 const live: Api = {
   load: () => rpc('lantern'),
   async add({ name, kind, note }) {
@@ -69,12 +88,31 @@ const live: Api = {
     await rpc('lantern_edit', { target: id, title: name, sort: kind, detail: note, day, words })
     announce()
   },
+  async photo(id, pictures) {
+    const form = new FormData()
+    if (pictures) for (const [size, file] of Object.entries(pictures)) form.set(size, file)
+    await visit(id, pictures ? 'PUT' : 'DELETE', pictures ? form : undefined)
+  },
+  picture: async (image, small) =>
+    URL.createObjectURL(await visit(image + (small ? '?small' : ''), 'GET')),
 }
 // The made-up household uses this file too, so it can only load after it.
 const api = practice ? import('./practice').then((m) => m.api) : live
 export const add: Api['add'] = async (...args) => (await api).add(...args)
 export const act: Api['act'] = async (...args) => (await api).act(...args)
 export const edit: Api['edit'] = async (...args) => (await api).edit(...args)
+export const photo: Api['photo'] = async (...args) => (await api).photo(...args)
+/* Each photo is fetched once while the app is open. One that failed may be tried again. */
+const shown = new Map<string, Promise<string>>()
+export function picture(image: string, small = false) {
+  const name = image + small
+  if (!shown.has(name)) {
+    const address = Promise.resolve(api).then((a) => a.picture(image, small))
+    shown.set(name, address)
+    address.catch(() => shown.delete(name))
+  }
+  return shown.get(name)!
+}
 export async function load(): Promise<Household> {
   const { members, ...rest } = await (await api).load()
   // In order of name, as in Tandem, so each person is the same character in both.
