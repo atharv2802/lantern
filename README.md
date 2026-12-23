@@ -55,6 +55,22 @@ Lantern is a second set of tables inside Tandem's Supabase project, so host Tand
 
 7. `npm run build`, then `npx wrangler pages deploy`. The function in `functions/photos` guards the photos, so the site needs Cloudflare Pages.
 
+## Publish it
+
+[GitHub Actions](.github/workflows/ci.yml) publishes this repository's own site:
+
+1. A change reaches `main`, and every check passes.
+2. The run compares `main` with the last published version. It skips publishing when the website is unchanged, and warns when files in `supabase/` changed. Apply those by hand first.
+3. The owner opens the run and approves the `production` step. The site is then built, published and checked.
+
+To publish the current `main` again, choose **Run workflow** on the CI/CD page. To undo a release, roll back to an earlier deployment in the Cloudflare dashboard.
+
+The `production` environment on GitHub accepts only `main`. It holds the three `VITE_` values as variables, and `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as secrets. The token needs the Cloudflare Pages edit permission. GitHub has no key to Supabase or to the photos.
+
+## Contribute
+
+Lantern is open source, and ideas and fixes are welcome. Fork it, make your change on a branch, and open a pull request. The owner reviews every pull request, and only the owner can merge one. You can run the whole app with a made-up household, without an account. [Read the contributing guide](CONTRIBUTING.md) to get started.
+
 ## License
 
 [MIT](LICENSE)
