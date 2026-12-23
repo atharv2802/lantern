@@ -110,7 +110,7 @@ function Home({
   }, [seen])
   const news = wishes.filter((w) => seen[w.id] !== stage(w))
   const waiting = news.filter((w) => w.done_on).map((w) => w.id)
-  const [told, setTold] = useState<{ landed: string[]; line: string }>({ landed: [], line: '' })
+  const [told, setTold] = useState<{ landed: string[]; lines: string[] }>({ landed: [], lines: [] })
   useEffect(() => {
     if (page !== 'Home' || dialog || !visible || !news.length) return
     const timer = setTimeout(() => {
@@ -119,17 +119,13 @@ function Home({
       const added = news.filter((w) => !seen[w.id] && stage(w) === 'one' && w.wants[0] === other.id)
       setTold({
         landed: landed.map((w) => w.id),
-        line: landed.length
-          ? landed.length > 1
-            ? `${landed.length} new places in our town!`
-            : `We did it! ${landed[0].name}, ${dateTitle(landed[0].done_on!)}.`
-          : joined
-            ? `${other.name} wants ${joined.name} too!`
-            : added.length > 1
-              ? `${other.name} hung up ${added.length} new lanterns.`
-              : added.length
-                ? `${other.name} would like ${added[0].name}.`
-                : '',
+        lines: [
+          landed.length > 1 && `${landed.length} new places in our town!`,
+          landed.length === 1 && `We did it! ${landed[0].name}, ${dateTitle(landed[0].done_on!)}.`,
+          joined && `${other.name} wants ${joined.name} too!`,
+          added.length > 1 && `${other.name} hung up ${added.length} new lanterns.`,
+          added.length === 1 && `${other.name} would like ${added[0].name}.`,
+        ].filter((line) => line !== false && line !== undefined),
       })
       setSeen(stages(wishes))
     }, 900)
@@ -151,7 +147,7 @@ function Home({
       const next = await refresh()
       const own = next.wishes.filter((w) => w.id === changed && !w.done_on)
       setSeen((old) => ({ ...old, ...stages(own) }))
-      setTold({ landed: [], line: '' })
+      setTold({ landed: [], lines: [] })
       show(null)
       setNotice(message)
       return true
@@ -164,7 +160,7 @@ function Home({
     }
   }
   function navigate(next: Page) {
-    setTold({ landed: [], line: '' })
+    setTold({ landed: [], lines: [] })
     setPicked(undefined)
     setPage(next)
     scrollTo({ top: 0, behavior: 'instant' })
@@ -243,7 +239,7 @@ function Home({
       ]
     }
     return [
-      ...(told.line ? [told.line] : []),
+      ...told.lines,
       ...(tonight ? [`${tonight.name} tonight!`] : []),
       ...(both.length ? [`We both want ${both[0].name}.`] : []),
       ...(theirs.length
@@ -361,7 +357,7 @@ function Home({
         pick={setPicked}
       />
       <Tale
-        key={page + told.line + (picked?.id ?? '') + (tonight?.id ?? '')}
+        key={page + told.lines.join() + (picked?.id ?? '') + (tonight?.id ?? '')}
         lines={tales()}
         late={told.landed.length > 0}
       />

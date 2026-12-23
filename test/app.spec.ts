@@ -90,6 +90,8 @@ test('two windows, two people', async ({ page, context }) => {
   await button(mira, 'You and settings').click()
   await button(mira, 'Switch to Mira').click()
   await expect(mira.getByRole('heading', { name: 'Kabir would like' })).toBeVisible()
+  // The first visit's own news comes first.
+  await expect(page.locator('.tale')).toContainText('We did it!')
 
   await page.getByLabel('What is it?').fill('Board game bar')
   await button(page, 'Save').click()
@@ -100,6 +102,26 @@ test('two windows, two people', async ({ page, context }) => {
   await expect(page.locator('.sum')).toHaveText('5 things')
   await expect(mira.locator('.sum')).toHaveText('5 things')
   await expect(page.locator('.tale')).toContainText('Mira wants Board game bar too!')
+})
+
+test('news that arrives together is all told', async ({ page }) => {
+  // The whale never stops bobbing, and a click waits for things to be still.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const tale = page.locator('.tale')
+  await expect(tale).toContainText('We did it! Little Fern Café')
+  // As if a "me too" and a finished wish both came while Kabir was away.
+  await page.evaluate(() => {
+    const seen = JSON.parse(localStorage['seen:kabir'])
+    const away = { ...seen, 'sample-0': 'one', 'sample-3': undefined, 'sample-9': 'both' }
+    localStorage['seen:kabir'] = JSON.stringify(away)
+  })
+  await page.reload()
+  await expect(tale).toContainText('We did it! Little Fern Café')
+  await tale.click()
+  await expect(tale).toContainText('Mira wants Mango Tree Café too!')
+  await tale.click()
+  await expect(tale).toContainText('Mira would like Paper Moon Ramen.')
 })
 
 test('the same wish twice is one wish, however it is written', async ({ page }) => {

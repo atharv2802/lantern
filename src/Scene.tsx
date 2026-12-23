@@ -527,7 +527,12 @@ export const Outro = () => (
 /* The maker, an owl still at work on a stump above the clouds. */
 export function Maker() {
   return (
-    <a className="maker" href="https://github.com/atharv2802" target="_blank" rel="noreferrer">
+    <a
+      className="maker"
+      href="https://github.com/atharv2802/lantern"
+      target="_blank"
+      rel="noreferrer"
+    >
       <svg viewBox="0 0 126 118" aria-hidden>
         <g className="peek">
           <path className="wing" d="M35 58Q20 80 33 100L44 90Z" />
