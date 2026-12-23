@@ -30,6 +30,7 @@ const wish = (i: number, more: object = {}) => ({
   added_at: new Date(Date.UTC(2026, 0, 1) + i * 36e5).toISOString(),
   plan_on: null,
   done_on: null,
+  memory: '',
   paid_on: null,
   ...more,
 })
@@ -80,6 +81,13 @@ test('tonight picks only cafés and films, both first', async ({ page }) => {
   await expect(page.locator('.kicker')).toHaveText('Tonight')
   await expect(page.locator('.sum')).toHaveText(chosen)
   await expect(page.locator('.tale')).toContainText(chosen + ' tonight!')
+  // Something else takes its place.
+  await button(page, 'Something else').click()
+  const instead = await page.locator('.pick strong').innerText()
+  expect(instead).not.toBe(chosen)
+  await button(page, 'Let’s do this').click()
+  await expect(page.locator('.sum')).toHaveText(instead)
+  await expect(page.locator('.row small', { hasText: 'Tonight' })).toHaveCount(1)
 })
 
 test('two windows, two people', async ({ page, context }) => {
@@ -168,8 +176,87 @@ test('a payment in Tandem asks once', async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem('wishes'))
   await page.reload()
   await button(page, 'Yes, tick it off').click()
+  await button(page, 'We did it').click()
   await expect(asked).toHaveCount(0)
   await expect(panel(page, '9 done together')).toContainText('Rooftop pizza')
+})
+
+const india = (offset: number) =>
+  new Date(Date.now() + offset * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+
+test('a day ahead, a countdown, and a question afterwards', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }) // the bubble holds still for a click
+  await store(page, [
+    wish(2, { name: 'Lake cabin', added_at: new Date().toISOString() }),
+    wish(5, { name: 'Old gold café' }),
+    wish(3, { name: 'Quiet film' }),
+  ])
+  await page.goto('/')
+  const tale = page.locator('.tale')
+  await expect(tale).toContainText('Old gold café has waited')
+  await page.locator('.row .open', { hasText: 'Lake cabin' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Wish' })
+  await sheet.getByLabel('Pick a day').fill(india(1))
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('status')).toContainText('it is!')
+  await expect(tale).toContainText('Lake cabin tomorrow!')
+  await expect(panel(page, 'Top of the list').locator('.row').first()).toContainText('Lake cabin')
+
+  // Saving again keeps the day, and an empty day takes the plan away.
+  await page.locator('.row .open', { hasText: 'Lake cabin' }).click()
+  await expect(sheet.getByLabel('Pick a day')).toHaveValue(india(1))
+  await sheet.getByLabel('Pick a day').fill('')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(tale).not.toContainText('Lake cabin')
+
+  // A plan from yesterday asks what became of it.
+  await page.evaluate((date) => {
+    const wishes = JSON.parse(localStorage.wishes)
+    wishes[0].plan_on = date
+    localStorage.wishes = JSON.stringify(wishes)
+  }, india(-1))
+  await page.reload()
+  const asked = page.getByRole('region', { name: 'A day you picked' })
+  await expect(asked).toContainText('Did you do it?')
+  await button(page, 'Yes, tick it off').click()
+  await expect(page.getByLabel('When was it?')).toHaveValue(india(-1))
+  await button(page, 'We did it').click()
+  await expect(asked).toHaveCount(0)
+  await expect(panel(page, '1 done together')).toContainText('Lake cabin')
+})
+
+test('a line to remember, and once more', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'We did it: Mango Tree Café').click()
+  await page.getByLabel('A line to remember').fill('It rained and we stayed for hours')
+  await button(page, 'We did it').click()
+  await expect(panel(page, '9 done together')).toContainText('It rained and we stayed')
+  await expect(page.locator('.landing')).not.toHaveCount(0) // it joins the town after it lands
+  await tab(page, 'Town').click()
+  await page.waitForTimeout(1000)
+  // The newest building stands first, beside the pair.
+  const boxes = await page.locator('.plot').evaluateAll((all) =>
+    all.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return [x + width / 2, y + height / 2]
+    }),
+  )
+  const [x, y] = boxes.sort((a, b) => a[0] - b[0])[0]
+  await page.mouse.click(x, y)
+  await expect(page.locator('.tale')).toContainText(/Mango Tree Café, .*“It rained and we stayed/)
+
+  await page.locator('.row .open', { hasText: 'Mango Tree Café' }).click()
+  await page.getByLabel('A line to remember').fill('It rained, twice')
+  await button(page, 'Save').click()
+  await expect(page.locator('.row', { hasText: 'Mango' })).toContainText('It rained, twice')
+
+  await button(page, 'Again: Mango Tree Café').click()
+  await expect(page.getByRole('status')).toContainText('A new lantern is up')
+  await expect(page.locator('.row', { hasText: 'Mango' })).toHaveCount(1) // the old one stays
+  await button(page, 'Again: Mango Tree Café').click()
+  await expect(page.getByRole('status')).toContainText('already on your list')
+  await tab(page, 'Wishes').click()
+  await expect(panel(page, 'Only you, so far')).toContainText('Mango Tree Café')
 })
 
 test('the footnote is on every page', async ({ page }) => {

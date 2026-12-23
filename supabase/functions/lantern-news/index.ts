@@ -9,8 +9,9 @@ const db = createClient(
 )
 type News = { said: string; wish: string; device: { endpoint: string } }
 
-/* The app calls this after a change. It takes nothing from the caller: what to say, and to
-   whom, comes from the database, and each piece of news is handed out once. */
+/* The app calls this after a change, and the database calls it each morning. It takes nothing
+   from the caller and tells it nothing: what to say, and to whom, comes from the database, and
+   each piece of news is handed out once. So it needs no sign-in. */
 Deno.serve(async (request) => {
   const headers = {
     'Access-Control-Allow-Origin': site,
@@ -21,8 +22,6 @@ Deno.serve(async (request) => {
   const reply = (status: number) => Response.json({ status }, { status, headers })
   if (request.method === 'OPTIONS') return new Response(null, { headers })
   if (request.method !== 'POST') return reply(405)
-  const jwt = request.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1]
-  if (!jwt || !(await db.auth.getUser(jwt)).data.user) return reply(401)
 
   const { data, error } = await db.rpc('lantern_news')
   if (error) {

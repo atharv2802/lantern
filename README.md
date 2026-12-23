@@ -13,6 +13,9 @@ A sprout and a bunny live on the back of a sleepy whale. A lantern has the colou
 - **Add a wish** by its name. A name is all it needs, never a link.
 - **The same wish twice is one wish.** `Mango Tree Café`, `mango  tree cafe` and `MANGO-TREE CAFE` are one place, so the second person to add it says "me too". If a name is only close, as in `Mango Tre Cafe`, Lantern asks.
 - **What shall we do tonight?** picks a café or a film. What you both want comes first.
+- **Pick a day** for a wish. The pair count down to it, both phones hear about it that morning, and once the day has passed Lantern asks if you did it.
+- **A line to remember.** Add one when you tick something off, and tap its building to read it again. **Again!** hangs up a new lantern for a place you loved.
+- **A gentle nudge.** On the first weekend of a month, Lantern brings up one thing you have both wanted for two months or more.
 - **Were you both there?** Lantern shares its sign-in and database with [Tandem](https://tandem-31s.pages.dev/demo/), an expense tracker. If a payment there has the name of a wish, Lantern asks once whether to tick it off.
 - **Notifications** tell the other person when you add, join, pick or tick off a wish. On an iPhone, add Lantern to the Home Screen first.
 
@@ -29,11 +32,20 @@ npm run test:ui        # the app, in Chrome
 
 Lantern is a second set of tables inside Tandem's Supabase project, so host Tandem first.
 
-1. Run `supabase/migrations/202612230001_lantern.sql` on that project, for example with `supabase db query --remote=<project> --file …`. **Never run `db push` or `config push` from this folder.** The migration history and the sign-in settings belong to Tandem.
+1. Run the files in `supabase/migrations` on that project, in order, for example with `supabase db query --remote=<project> --file …`. **Never run `db push` or `config push` from this folder.** The migration history and the sign-in settings belong to Tandem.
 2. Copy `.env.example` to `.env.production.local`, with the same address and publishable key as Tandem.
 3. For notifications, run `npx web-push generate-vapid-keys --json`. Save the whole answer as the Edge Function secret `LANTERN_PUSH_KEYS`, and only the public key as `VITE_PUSH_KEY`.
 4. Set your own address as `site` in `supabase/functions/lantern-news/index.ts`, then `supabase functions deploy lantern-news`.
-5. `npm run build`, and publish `dist` on any static host.
+5. For the morning reminders, turn on the `pg_cron` and `pg_net` extensions in Supabase, and run this once with your own project address. It is 9 in the morning in India.
+
+   ```sql
+   select cron.schedule('lantern-morning', '30 3 * * *', $$
+     select lantern.morning();
+     select net.http_post('https://<project>.supabase.co/functions/v1/lantern-news');
+   $$);
+   ```
+
+6. `npm run build`, and publish `dist` on any static host.
 
 ## License
 

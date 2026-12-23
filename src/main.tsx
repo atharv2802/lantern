@@ -1,6 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowRight, Check, House, MapPin, Moon, Plus, Sparkles, Sun } from 'lucide-react'
+import {
+  ArrowRight,
+  Check,
+  House,
+  MapPin,
+  Moon,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Sun,
+} from 'lucide-react'
 import {
   act,
   add,
@@ -12,6 +22,7 @@ import {
   load,
   practice,
   same,
+  soon,
   type Draft,
   type Household,
   type Kind,
@@ -47,7 +58,7 @@ const icons = [House, Sparkles, MapPin]
 type Dialog =
   | { type: 'edit'; wish: Partial<Wish> }
   | { type: 'same'; draft: Draft; twin: Wish }
-  | { type: 'did'; wish: Wish }
+  | { type: 'did'; wish: Wish; date?: string }
   | { type: 'tonight' }
   | { type: 'people' }
 
@@ -55,7 +66,10 @@ type Dialog =
 const stage = (w: Wish) => (w.done_on ? 'done' : isBoth(w) ? 'both' : 'one')
 const stages = (wishes: Wish[]) => Object.fromEntries(wishes.map((w) => [w.id, stage(w)]))
 const newest = (a: Wish, b: Wish) => b.added_at.localeCompare(a.added_at)
+/* A day ahead, never one that has passed. */
+const planned = (w: Wish) => (w.plan_on && w.plan_on >= day() ? w.plan_on : '')
 const latest = (a: Wish, b: Wish) => b.done_on!.localeCompare(a.done_on!) || newest(a, b)
+const waited = (w: Wish) => Math.floor((Date.now() - Date.parse(w.added_at)) / 864e5 / 30)
 const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`
 
 function Home({
@@ -89,14 +103,22 @@ function Home({
     return () => clearTimeout(timer)
   }, [notice])
 
-  const open = wishes.filter((w) => !w.done_on).sort(newest)
+  const open = wishes
+    .filter((w) => !w.done_on)
+    .sort((a, b) => (planned(a) || '9999').localeCompare(planned(b) || '9999') || newest(a, b))
   const done = wishes.filter((w) => w.done_on).sort(latest)
   const both = open.filter(isBoth)
   const mine = open.filter((w) => !isBoth(w) && w.wants[0] === me.id)
   const theirs = open.filter((w) => !isBoth(w) && w.wants[0] === other.id)
   const [first, second] = me === members[0] ? [mine, theirs] : [theirs, mine]
   const tonight = open.find((w) => w.plan_on === day())
+  const next = open.find((w) => planned(w) > day())
+  const nudge = open.find((w) => w.id === data.nudge)
+  // Something to ask about: a payment, or a plan whose day has passed.
   const paid = open.find((w) => w.paid_on)
+  const past = open.find((w) => w.plan_on && !planned(w))
+  const asked = paid ?? past
+  const asked_on = paid?.paid_on ?? past?.plan_on ?? ''
 
   // The first visit keeps the newest one back, so that there is a lantern to see land.
   const [seen, setSeen] = useState<Record<string, string>>(() => {
@@ -196,8 +218,8 @@ function Home({
       w.id,
       w.wants.includes(me.id) ? `${w.name} is already on your list` : `You both want ${w.name}`,
     )
-  async function finish(w: Wish, date: string) {
-    if (await run(() => act(w.id, 'done', date))) navigate('Home')
+  async function finish(w: Wish, date: string, memory: string) {
+    if (await run(() => act(w.id, 'done', date, memory))) navigate('Home')
   }
   function toggleTheme() {
     applyTheme(!dark)
@@ -229,7 +251,10 @@ function Home({
         ...(open.length > 9 ? ['Only nine fit in the sky. The rest are in the list.'] : []),
       ]
     if (page === 'Town') {
-      if (picked) return [`${picked.name}, ${dateTitle(picked.done_on!)}.`]
+      if (picked)
+        return [
+          `${picked.name}, ${dateTitle(picked.done_on!)}.${picked.memory && ` “${picked.memory}”`}`,
+        ]
       const older = town.length - plots(town).length
       return [
         done.length ? 'Tap a place to remember it.' : 'Nothing built yet. Shall we go somewhere?',
@@ -241,6 +266,8 @@ function Home({
     return [
       ...told.lines,
       ...(tonight ? [`${tonight.name} tonight!`] : []),
+      ...(next ? [`${next.name} ${soon(next.plan_on!)}!`] : []),
+      ...(nudge ? [`${nudge.name} has waited ${waited(nudge)} months. This weekend?`] : []),
       ...(both.length ? [`We both want ${both[0].name}.`] : []),
       ...(theirs.length
         ? [
@@ -264,7 +291,13 @@ function Home({
           <small>
             {w.done_on
               ? doneDetail(w)
-              : [w.plan_on === day() && 'Tonight', w.kind, w.note].filter(Boolean).join(' · ')}
+              : [
+                  planned(w) && (planned(w) === day() ? 'Tonight' : dateTitle(planned(w))),
+                  w.kind,
+                  w.note,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
           </small>
         </span>
       </button>
@@ -280,7 +313,16 @@ function Home({
       ) : (
         <>
           <Pair of={members.filter((m) => w.wants.includes(m.id))} />
-          {!w.done_on && (
+          {w.done_on ? (
+            <button
+              className="tick"
+              title="Again!"
+              aria-label={'Again: ' + w.name}
+              onClick={() => create({ name: w.name, kind: w.kind, note: w.note }, true)}
+            >
+              <RotateCcw />
+            </button>
+          ) : (
             <button
               className="tick"
               title="We did it"
@@ -296,7 +338,7 @@ function Home({
   )
   const matches = (w: Wish) =>
     (!kind || w.kind === kind) &&
-    [w.name, w.note].join(' ').toLowerCase().includes(query.trim().toLowerCase())
+    [w.name, w.note, w.memory].join(' ').toLowerCase().includes(query.trim().toLowerCase())
   const tools = (label: string) => (
     <div className="tools">
       <input
@@ -442,25 +484,37 @@ function Home({
                 </div>
               )}
             </section>
-            {paid && (
-              <section className="panel asked" aria-label="A payment in Tandem">
-                <KindIcon kind={paid.kind} />
+            {asked && (
+              <section
+                className="panel asked"
+                aria-label={paid ? 'A payment in Tandem' : 'A day you picked'}
+              >
+                <KindIcon kind={asked.kind} />
                 <span className="label">
                   <b>
-                    {paid.name}, {dateTitle(paid.paid_on!)}
+                    {asked.name}, {dateTitle(asked_on)}
                   </b>
                   <small>
-                    Tandem has a payment here.{' '}
-                    {paid.kind === 'Buy' ? 'Is it the one you wanted?' : 'Were you both there?'}
+                    {!paid
+                      ? 'You picked this day. Did you do it?'
+                      : `Tandem has a payment here. ${paid.kind === 'Buy' ? 'Is it the one you wanted?' : 'Were you both there?'}`}
                   </small>
                 </span>
                 <button
                   className="quiet"
-                  onClick={() => run(() => act(paid.id, 'not_there', paid.paid_on!), paid.id)}
+                  onClick={() =>
+                    run(
+                      () => (paid ? act(asked.id, 'not_there', asked_on) : act(asked.id, 'unplan')),
+                      asked.id,
+                    )
+                  }
                 >
                   Not this time
                 </button>
-                <button className="btn" onClick={() => finish(paid, paid.paid_on!)}>
+                <button
+                  className="btn"
+                  onClick={() => show({ type: 'did', wish: asked, date: asked_on })}
+                >
                   <Check />
                   Yes, tick it off
                 </button>
@@ -553,9 +607,11 @@ function Home({
             me={me}
             other={other}
             close={() => show(null)}
-            save={(draft, done_on) => {
-              const { id } = dialog.wish
-              if (id) run(() => edit(id, draft, done_on), id, 'Saved')
+            save={(draft, date, memory) => {
+              const { id, plan_on, done_on } = dialog.wish
+              const picks = date && !done_on && date !== plan_on
+              const message = picks ? `${dateTitle(date)} it is!` : 'Saved'
+              if (id) run(() => edit(id, draft, date, memory), id, message)
               else create(draft)
             }}
             change={(action, message) => {
@@ -576,8 +632,9 @@ function Home({
         {dialog?.type === 'did' && (
           <DidIt
             wish={dialog.wish}
+            date={dialog.date}
             close={() => show(null)}
-            save={(date) => finish(dialog.wish, date)}
+            save={(date, memory) => finish(dialog.wish, date, memory)}
           />
         )}
         {dialog?.type === 'tonight' && (
@@ -587,7 +644,16 @@ function Home({
             me={me}
             other={other}
             close={() => show(null)}
-            choose={(w) => run(() => act(w.id, 'plan'), w.id, `${w.name} it is!`)}
+            choose={(w) =>
+              run(
+                async () => {
+                  await act(w.id, 'plan')
+                  if (tonight) await act(tonight.id, 'unplan')
+                },
+                w.id,
+                `${w.name} it is!`,
+              )
+            }
             add={() => show({ type: 'edit', wish: {} })}
           />
         )}

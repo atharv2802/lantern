@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { keyOf, similar } from '../src/names.ts'
@@ -25,7 +25,8 @@ async function household() {
       return auth.uid();
     end $$;
     insert into tandem.members values ('${kabir}','Kabir'),('${mira}','Mira');`)
-  await db.exec(await readFile('supabase/migrations/202612230001_lantern.sql', 'utf8'))
+  for (const file of (await readdir('supabase/migrations')).sort())
+    await db.exec(await readFile('supabase/migrations/' + file, 'utf8'))
   const as = (user, sql, values = [], role = 'authenticated') =>
     db.transaction(async (tx) => {
       await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [user])
@@ -37,15 +38,17 @@ async function household() {
     as,
     list: async (user = kabir) => (await as(user, 'public.lantern()')).wishes,
     add: (user, name, kind = 'Eat') => as(user, 'public.lantern_add($1,$2,$3)', [name, kind, '']),
-    act: (user, id, action, day = null) =>
-      as(user, 'public.lantern_act($1,$2,$3)', [id, action, day]),
-    edit: (user, id, name, kind = 'Eat', day = null) =>
-      as(user, 'public.lantern_edit($1,$2,$3,$4,$5)', [id, name, kind, '', day]),
+    act: (user, id, action, day = null, words = null) =>
+      as(user, 'public.lantern_act($1,$2,$3,$4)', [id, action, day, words]),
+    edit: (user, id, name, kind = 'Eat', day = null, words = null) =>
+      as(user, 'public.lantern_edit($1,$2,$3,$4,$5,$6)', [id, name, kind, '', day, words]),
     pay: (merchant, when = 'now()', kind = 'Expense') =>
       db.query(
         `insert into tandem.entries values($1,$2,(${when}) at time zone 'Asia/Kolkata' + interval '1 second')`,
         [merchant, kind],
       ),
+    day: async (offset) =>
+      (await db.query('select (lantern.today()+$1::int)::text as d', [offset])).rows[0].d,
     today: async () => (await db.query('select lantern.today()::text as d')).rows[0].d,
   }
 }
@@ -126,11 +129,11 @@ test('from me too to the town and back', async () => {
   assert.deepEqual((await list())[1].wants, [kabir])
 
   await act(kabir, id, 'plan')
-  await act(kabir, other, 'plan') // one plan an evening, and picking it is wanting it
+  await act(kabir, other, 'plan') // dinner, then a film, and picking it is wanting it
   const planned = await list()
   assert.deepEqual(
     planned.map((w) => w.plan_on),
-    [await today(), null],
+    [await today(), await today()],
   )
   assert.deepEqual(planned[0].wants, [mira, kabir])
 
@@ -192,6 +195,7 @@ test('strangers and visitors see and change nothing', async () => {
     () => as(kabir, 'public.lantern_drop_device($1)', [phone]),
     () => as(kabir, '(select count(*) from lantern.wishes)'),
     () => as(kabir, "lantern.name_key('x')"),
+    () => as(kabir, 'lantern.morning()'),
   ])
     await assert.rejects(attempt, code('42501'))
   assert.equal((await db.query('select name from lantern.wishes')).rows[0].name, 'Tea house')
@@ -216,4 +220,98 @@ test('news goes once, to the other person’s phones', async () => {
   await save(mira, 'https://web.push.apple.com/mira', null)
   await act(kabir, id, 'plan')
   assert.deepEqual(await news(), [])
+})
+
+test('a day ahead, told to the other and remembered in the morning', async () => {
+  const { as, db, add, act, edit, list, day, today } = await household()
+  const news = async () => {
+    const all = await as('', 'public.lantern_news()', [], 'service_role')
+    return all.map((n) => `${n.device.endpoint.split('/').pop()}: ${n.said}, ${n.wish}`).sort()
+  }
+  for (const [user, name] of [
+    [kabir, 'kabir'],
+    [mira, 'mira'],
+  ])
+    await as(user, 'public.lantern_device($1,$2)', ['https://web.push.apple.com/' + name, {}])
+  const id = await add(kabir, 'Cabin', 'Go')
+  await news()
+  const plan = async () => (await list()).find((w) => w.id === id).plan_on
+
+  await edit(mira, id, 'Cabin', 'Go', await day(3))
+  assert.equal(await plan(), await day(3))
+  assert.deepEqual((await list())[0].wants, [kabir, mira]) // planning it is wanting it
+  assert.match((await news()).join(), /^kabir: Mira picked \w{3} \d{1,2} \w{3}, Cabin$/)
+  await edit(mira, id, 'Cabin', 'Go', await day(3)) // the same day again is not news
+  assert.deepEqual(await news(), [])
+  await assert.rejects(edit(mira, id, 'Cabin', 'Go', await day(-1)))
+  await assert.rejects(act(mira, id, 'plan', await day(800)))
+
+  await db.query('select lantern.morning()')
+  assert.deepEqual(await news(), [])
+  await db.query('select lantern.morning($1)', [await day(3)])
+  assert.deepEqual(await news(), [
+    'kabir: Today is the day, Cabin',
+    'mira: Today is the day, Cabin',
+  ])
+
+  await edit(kabir, id, 'Cabin', 'Go')
+  assert.equal(await plan(), null)
+  // A plan that has passed stays, to be asked about, until someone answers.
+  await db.query('update lantern.wishes set plan_on=lantern.today()-1')
+  await edit(kabir, id, 'Cabin by the lake', 'Go')
+  assert.equal(await plan(), await day(-1))
+  await act(kabir, id, 'unplan')
+  assert.equal(await plan(), null)
+  await act(kabir, id, 'done', await today())
+  await assert.rejects(act(kabir, id, 'plan', await day(1)), code('P0002'))
+})
+
+test('a line to remember', async () => {
+  const { add, act, edit, list, today } = await household()
+  const id = await add(kabir, 'Tea house')
+  await act(kabir, id, 'done', await today(), '  We got lost first ')
+  assert.equal((await list())[0].memory, 'We got lost first')
+  await edit(mira, id, 'Tea house', 'Eat', null, 'We got lost, twice')
+  await edit(mira, id, 'Tea house') // an app that does not know about the line keeps it
+  assert.equal((await list())[0].memory, 'We got lost, twice')
+  await assert.rejects(edit(mira, id, 'Tea house', 'Eat', null, 'x'.repeat(101)), code('23514'))
+  // Again! The old one stays, with its line.
+  await add(mira, 'Tea house')
+  assert.deepEqual(
+    (await list()).map((w) => [w.memory, w.done_on !== null]),
+    [
+      ['', false],
+      ['We got lost, twice', true],
+    ],
+  )
+})
+
+test('one old idea on the first weekend of a month', async () => {
+  const { db, add, act } = await household()
+  const nudge = async (date) =>
+    (
+      await db.query(
+        'select (select name from lantern.wishes where id=lantern.nudge($1::date)) as name',
+        [date],
+      )
+    ).rows[0].name
+  assert.equal(await nudge('2027-03-05'), null)
+  for (const name of ['Old and gold', 'Older and gold', 'Only mine', 'New'])
+    await act(name === 'Only mine' ? kabir : mira, await add(kabir, name), 'want')
+  await db.query("update lantern.wishes set added_at='2026-06-01'")
+  await db.query("update lantern.wishes set added_at='2026-05-01' where name='Older and gold'")
+  await db.query("update lantern.wishes set added_at='2027-02-20' where name='New'")
+  for (const day of ['04', '08', '12', '13'])
+    assert.equal(await nudge('2027-03-' + day), null, 'March ' + day)
+  // Friday to Sunday, and another one the next month.
+  for (const day of ['05', '06', '07']) assert.equal(await nudge('2027-03-' + day), 'Old and gold')
+  assert.equal(await nudge('2027-04-02'), 'Older and gold')
+  // Phones hear about it once, on the Friday.
+  for (const day of ['04', '05', '06', '07', '12'])
+    await db.query('select lantern.morning($1)', ['2027-03-' + day])
+  const { rows } = await db.query('select actor,said,wish from lantern.news where actor is null')
+  assert.deepEqual(rows, [{ actor: null, said: 'This weekend?', wish: 'Old and gold' }])
+  // Not when there is already a plan for it.
+  await db.query("update lantern.wishes set plan_on='2027-03-20' where name='Old and gold'")
+  assert.equal(await nudge('2027-03-05'), 'Older and gold')
 })

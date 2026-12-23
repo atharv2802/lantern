@@ -74,11 +74,12 @@ export function Editor({
   me: Member
   other: Member
   close: () => void
-  save: (draft: Draft, done_on: string | null) => void
+  save: (draft: Draft, day: string | null, memory?: string) => void
   change: (action: 'undo' | 'pass' | 'delete', message: string) => void
 }) {
   const saved = Boolean(wish.id)
   const wants = wish.wants ?? []
+  const planned = wish.plan_on && wish.plan_on >= day() ? wish.plan_on : ''
   return (
     <Sheet
       title={wish.done_on ? 'Done together' : saved ? 'Wish' : 'Add a wish'}
@@ -95,15 +96,24 @@ export function Editor({
       submit={(form) => {
         const text = (name: string) => String(form.get(name) ?? '').trim()
         const draft = { name: text('name'), kind: text('kind') as Kind, note: text('note') }
-        save(draft, text('done_on') || null)
+        save(draft, text('day') || null, wish.done_on ? text('memory') : undefined)
       }}
     >
       <Name value={wish.name} focus={!saved} />
       <Kinds value={wish.kind} />
       {wish.done_on && (
+        <>
+          <label>
+            When
+            <input name="day" type="date" required max={day()} defaultValue={wish.done_on} />
+          </label>
+          <Memory value={wish.memory} />
+        </>
+      )}
+      {saved && !wish.done_on && (
         <label>
-          When
-          <input name="done_on" type="date" required max={day()} defaultValue={wish.done_on} />
+          Pick a day
+          <input name="day" type="date" min={day()} max={day(730)} defaultValue={planned} />
         </label>
       )}
       <label>
@@ -154,6 +164,18 @@ export function Editor({
   )
 }
 
+const Memory = ({ value }: { value?: string }) => (
+  <label>
+    A line to remember
+    <input
+      name="memory"
+      maxLength={100}
+      defaultValue={value}
+      placeholder="We got lost and found the best dosa"
+    />
+  </label>
+)
+
 /* Nearly the same name as something already there. Only the person knows. */
 export function Same({
   draft,
@@ -187,24 +209,27 @@ export function Same({
 
 export function DidIt({
   wish,
+  date = day(),
   close,
   save,
 }: {
   wish: Wish
+  date?: string
   close: () => void
-  save: (date: string) => void
+  save: (date: string, memory: string) => void
 }) {
   return (
     <Sheet
       title={wish.name}
       detail="Its lantern comes down and joins your town."
       close={close}
-      submit={(form) => save(String(form.get('done_on')))}
+      submit={(form) => save(String(form.get('day')), String(form.get('memory')))}
     >
       <label>
         When was it?
-        <input name="done_on" type="date" required max={day()} defaultValue={day()} />
+        <input name="day" type="date" required max={day()} defaultValue={date} />
       </label>
+      <Memory />
       <div className="actions">
         <button className="btn" type="submit">
           We did it
@@ -241,7 +266,10 @@ export function Tonight({
   const [picks] = useState(() => {
     const free = shuffle(
       wishes.filter(
-        (w) => !w.done_on && w.plan_on !== day() && (w.kind === 'Eat' || w.kind === 'Watch'),
+        (w) =>
+          !w.done_on &&
+          !(w.plan_on && w.plan_on >= day()) &&
+          (w.kind === 'Eat' || w.kind === 'Watch'),
       ),
     )
     const rank = (w: Wish) => (isBoth(w) ? 0 : w.wants[0] === other.id ? 1 : 2)
@@ -287,4 +315,4 @@ export function Tonight({
 }
 
 export const doneDetail = (w: Wish) =>
-  [w.kind, dateTitle(w.done_on!), w.note].filter(Boolean).join(' · ')
+  [w.kind, dateTitle(w.done_on!), w.memory || w.note].filter(Boolean).join(' · ')

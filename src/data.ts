@@ -21,22 +21,25 @@ export interface Wish {
   note: string
   wants: string[] // who would like it
   added_at: string
-  plan_on: string | null // the evening they picked it for
+  plan_on: string | null // the day they picked for it
   done_on: string | null
+  memory: string // a line about it, once it is done
   paid_on: string | null // Tandem saw a payment at a place with this name
 }
 export type Draft = Pick<Wish, 'name' | 'kind' | 'note'>
 export interface Household {
   me: string
+  nudge: string | null // on the first weekend of a month, one they have long wanted
   members: Member[]
   wishes: Wish[]
 }
-export type Action = 'want' | 'pass' | 'plan' | 'done' | 'undo' | 'not_there' | 'delete'
+export type Action = 'want' | 'pass' | 'plan' | 'unplan' | 'done' | 'undo' | 'not_there' | 'delete'
 export interface Api {
-  load(): Promise<{ me: string; members: { id: string; name: string }[]; wishes: Wish[] }>
+  load(): Promise<Omit<Household, 'members'> & { members: { id: string; name: string }[] }>
   add(draft: Draft): Promise<string>
-  act(id: string, action: Action, day?: string): Promise<void>
-  edit(id: string, draft: Draft, day: string | null): Promise<void>
+  act(id: string, action: Action, day?: string, memory?: string): Promise<void>
+  /* The day is when they did it, or plan to. */
+  edit(id: string, draft: Draft, day: string | null, memory?: string): Promise<void>
 }
 
 export async function rpc<T = void>(name: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -57,12 +60,15 @@ const live: Api = {
     announce()
     return id
   },
-  async act(id, action, day) {
-    await rpc('lantern_act', { target: id, action, day: day ?? null })
+  async act(id, action, day, memory) {
+    await rpc('lantern_act', { target: id, action, day: day ?? null, words: memory ?? null })
     if (['want', 'plan', 'done'].includes(action)) announce()
   },
-  edit: (id, { name, kind, note }, day) =>
-    rpc('lantern_edit', { target: id, title: name, sort: kind, detail: note, day }),
+  async edit(id, { name, kind, note }, day, memory) {
+    const words = memory ?? null
+    await rpc('lantern_edit', { target: id, title: name, sort: kind, detail: note, day, words })
+    announce()
+  },
 }
 // The made-up household uses this file too, so it can only load after it.
 const api = practice ? import('./practice').then((m) => m.api) : live
@@ -70,11 +76,10 @@ export const add: Api['add'] = async (...args) => (await api).add(...args)
 export const act: Api['act'] = async (...args) => (await api).act(...args)
 export const edit: Api['edit'] = async (...args) => (await api).edit(...args)
 export async function load(): Promise<Household> {
-  const { me, members, wishes } = await (await api).load()
+  const { members, ...rest } = await (await api).load()
   // In order of name, as in Tandem, so each person is the same character in both.
   return {
-    me,
-    wishes,
+    ...rest,
     members: [...members]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((m, i) => ({ ...m, color: i ? 'luna' : 'sprig' })),
@@ -93,6 +98,10 @@ export const dateTitle = (date: string) =>
       year: date.startsWith(day().slice(0, 4)) ? undefined : 'numeric',
     })
     .replaceAll(' ', '\u00a0') // a date stays on one line
+export const soon = (date: string) => {
+  const days = Math.round((Date.parse(date) - Date.parse(day())) / 864e5)
+  return days ? (days === 1 ? 'tomorrow' : `in ${days} days`) : 'today'
+}
 export const isBoth = (w: Wish) => w.wants.length > 1
 
 export const same = (a: Draft, b: Draft) => a.kind === b.kind && keyOf(a.name) === keyOf(b.name)
