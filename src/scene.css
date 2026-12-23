@@ -1,0 +1,969 @@
+/* Colours live here, so light mode is simply daytime. */
+.world {
+  --head: 78px;
+  --h: 668px;
+  --w: min(716px, 60vw); /* the whale's width */
+  --left: calc(100% - var(--w) - 6px);
+  --low: 44px;
+  --sea: 0px;
+  --sky: 41.5%; /* where the moon hangs */
+  position: relative;
+  min-height: 100dvh;
+}
+.world[data-page='Wishes'] {
+  --h: 430px;
+  --low: calc(60px - var(--w) * 0.292);
+  --sea: -34px;
+  --sky: 34%;
+}
+.world[data-page='Town'] {
+  --h: 470px;
+  --w: min(1150px, 96vw);
+  --left: calc(100% - var(--w) + 90px);
+  --low: calc(116px - var(--w) * 0.316);
+  --sky: 78%;
+}
+.world,
+.pick {
+  --far: #aecbd0;
+  --hill: #a5cdb8;
+  --doze: #6f9f89;
+  --cloud1: #e6f1f3;
+  --cloud2: #fff;
+  --turf: #8fc78f;
+  --pine: #5fa57d;
+  --wood: #8f6748;
+  --string: #55716a;
+  --star: transparent;
+  --hide: #7fb0c9;
+  --under: #e8f4f2;
+  --wall: #fff6e6;
+  --wall2: #fbe3cf;
+  --lit: #8fc3d6;
+  --tower: #fffaf0;
+}
+[data-theme='dark'] :is(.world, .pick) {
+  --far: #4d568f;
+  --hill: #3b4b83;
+  --doze: #1d2c56;
+  --cloud1: #3b4a8c;
+  --cloud2: #25386a;
+  --turf: #2f7d62;
+  --pine: #246350;
+  --wood: #8a6450;
+  --string: #a7bfd0;
+  --star: #e9fbff;
+  --hide: #5d74b4;
+  --under: #a9c2ea;
+  --wall: #3d5170;
+  --wall2: #5a4a6e;
+  --lit: #ffdf93;
+  --tower: #d5dcf0;
+}
+.scene {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--h);
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  contain: strict;
+}
+.scene > * {
+  position: absolute;
+}
+.sky,
+.stars {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sky.night {
+  background: linear-gradient(#0a1030, #1b2a5e 38%, #514f9b 70%, #4d9ea6);
+}
+.sky.day {
+  background: linear-gradient(#a9d9ea, #d9eee6 50%, #ffeec2 92%);
+}
+[data-theme='dark'] :is(.sky.day, .daily),
+[data-theme='light'] :is(.stars, .nightly, .beam, .warm) {
+  opacity: 0;
+}
+.stars circle {
+  fill: var(--star);
+  opacity: 0.75;
+}
+.memory {
+  fill: #ffe08a;
+}
+.lane {
+  position: absolute;
+  inset: 0;
+  width: min(1200px, 100%);
+  margin: auto;
+}
+
+/* Sun and moon share a wheel. Changing theme turns it. */
+.orbit {
+  left: var(--sky);
+  top: 154px;
+  width: 0;
+  height: 1000px;
+  transform-origin: 0 500px;
+}
+[data-theme='light'] .orbit {
+  transform: rotate(180deg);
+}
+.orbit svg {
+  position: absolute;
+  width: 148px;
+  left: -74px;
+  top: -74px;
+}
+.orbit .sun {
+  top: auto;
+  bottom: -74px;
+}
+.moon path {
+  fill: #eafff5;
+}
+.moon .ring {
+  fill: #a9e8ff1f;
+}
+.sun circle {
+  fill: #ffd772;
+}
+.sun .ring {
+  fill: #fff4c670;
+}
+
+.peaks {
+  left: 0;
+  bottom: 36px;
+  width: 100%;
+  height: 300px;
+  fill: var(--far);
+}
+/* A hill that sleeps through everything. */
+.giant {
+  left: 8%;
+  bottom: 112px;
+  width: 250px;
+  overflow: visible;
+}
+.hill {
+  fill: var(--hill);
+}
+.doze {
+  fill: none;
+  stroke: var(--doze);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.nose {
+  fill: var(--doze);
+  opacity: 0.55;
+}
+.clouds {
+  left: 0;
+  width: calc(100% + var(--tile));
+  height: 400px;
+}
+.clouds svg {
+  width: 100%;
+  height: 100%;
+}
+.behind {
+  bottom: calc(var(--sea) - 232px);
+  fill: var(--cloud1);
+}
+.front {
+  bottom: calc(var(--sea) - 296px);
+  fill: var(--cloud2);
+}
+.fade {
+  inset: auto 0 0;
+  height: 78px;
+  background: linear-gradient(transparent, var(--pg) 92%);
+}
+
+/* The whale. Its speech bubble sits in a second box of the same size, over the page. */
+.island {
+  position: absolute;
+  left: var(--left);
+  bottom: var(--low);
+  width: var(--w);
+  aspect-ratio: 760 / 540;
+}
+.island > svg {
+  width: 100%;
+  overflow: visible;
+}
+.hide {
+  fill: var(--hide);
+}
+.fin {
+  filter: brightness(0.86);
+}
+.under {
+  fill: var(--under);
+}
+.turf {
+  fill: var(--turf);
+}
+.pine {
+  fill: var(--pine);
+}
+.groove {
+  fill: none;
+  stroke: #31447c;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+
+/* Characters */
+.sprig {
+  --skin: #8ee0b4;
+  --limb: #5fc394;
+  --belly: #d9f8e4;
+  --rib: #4aa87c;
+}
+.luna {
+  --skin: #c8b4f7;
+  --limb: #a78ce6;
+  --belly: #eee6ff;
+  --rib: #8e72cf;
+}
+.gold {
+  --skin: #ffd45e;
+  --rib: #e09a2c;
+}
+.skin {
+  fill: var(--skin);
+}
+.belly {
+  fill: var(--belly);
+}
+.inner {
+  fill: #f3a9c4;
+}
+.limb {
+  fill: none;
+  stroke: var(--limb);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stem {
+  fill: none;
+  stroke: #3f9c69;
+  stroke-width: 3;
+}
+.leaf {
+  fill: #66c069;
+}
+.scarf {
+  fill: #ff9d5c;
+}
+.star {
+  fill: #ffd45e;
+}
+.cheek {
+  fill: #ff8f8f;
+  opacity: 0.6;
+}
+.eyes {
+  fill: #1e2b3a;
+}
+.smile {
+  fill: none;
+  stroke: #1e2b3a;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* Lanterns and balloons */
+.string {
+  fill: none;
+  stroke: var(--string);
+  stroke-width: 1.4;
+  opacity: 0.62;
+}
+.lamp .body {
+  fill: var(--skin);
+}
+.lamp.gold {
+  scale: 1.24;
+}
+.rib {
+  fill: none;
+  stroke: var(--rib);
+  stroke-width: 1.3;
+  opacity: 0.55;
+}
+.flame {
+  fill: #fffbe4;
+  opacity: 0.72;
+}
+.rim {
+  fill: var(--rib);
+}
+.face {
+  fill: none;
+  stroke: #2a2f4a;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+.gold .face {
+  stroke: #6a3f0c;
+}
+.face .dots {
+  stroke-width: 4;
+}
+.cords {
+  stroke: #8f6748;
+  stroke-width: 1.2;
+}
+.basket {
+  fill: #c98f55;
+}
+[data-page='Town'] .wish {
+  opacity: 0;
+}
+
+/* The town */
+.wall {
+  fill: var(--wall);
+}
+.wall2 {
+  fill: var(--wall2);
+}
+.roof {
+  fill: #d9694f;
+}
+.lit {
+  fill: var(--lit);
+}
+.pane {
+  fill: none;
+  stroke: var(--wood);
+  stroke-width: 2.5;
+}
+.cream {
+  fill: #fffaf0;
+}
+.cup {
+  fill: #a45d22;
+  stroke: #a45d22;
+  stroke-width: 1.5;
+}
+.warm {
+  fill: url(#glow-gold);
+  opacity: 0.75;
+}
+.pole {
+  stroke: var(--wood);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.tent {
+  fill: #ef8a62;
+}
+.tentIn {
+  fill: #6e3345;
+}
+.seat {
+  fill: var(--seat);
+}
+.seatBack {
+  fill: color-mix(in srgb, var(--seat) 78%, #40204a);
+}
+.tower {
+  fill: var(--tower);
+}
+.band {
+  fill: #ff7a59;
+}
+.beam {
+  fill: url(#ray);
+  opacity: 0.6;
+}
+[data-page='Town'] .plot {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.warm,
+.beam {
+  pointer-events: none;
+}
+.falling,
+.pop {
+  opacity: 0;
+}
+.pop {
+  fill: none;
+  stroke: #ffd45e;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+/* The speech bubble is a real button, over the pair. */
+.perch {
+  z-index: 3;
+  bottom: auto;
+  height: var(--h);
+  overflow: clip;
+  pointer-events: none;
+}
+.tale {
+  position: absolute;
+  left: 4%;
+  bottom: 69%;
+  pointer-events: auto;
+}
+[data-page='Town'] .tale {
+  left: 12%;
+}
+.tale span {
+  position: relative;
+  display: block;
+  width: max-content;
+  max-width: 230px;
+  padding: 11px 15px;
+  border-radius: 18px;
+  background: #fffaf0;
+  color: #1e2b3a;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  text-wrap: pretty;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 150px;
+}
+.tale span::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 112px;
+  border: 10px solid transparent;
+  border-top-color: #fffaf0;
+  border-bottom: 0;
+}
+.tale:active span {
+  transform: scale(0.97);
+}
+
+@media (max-width: 1030px) {
+  .giant {
+    width: 180px;
+  }
+  .world[data-page='Home'] {
+    --h: 560px;
+  }
+  .orbit {
+    top: 138px;
+  }
+  .tale span {
+    max-width: 168px;
+  }
+}
+@media (max-width: 690px) {
+  .world,
+  .world[data-page='Home'] {
+    --head: 59px;
+    --h: 606px;
+    --w: min(105vw, 450px);
+    --left: calc((100% - var(--w)) / 2);
+    --low: 122px;
+    --sea: 62px;
+    --sky: 59%;
+  }
+  .world[data-page='Wishes'] {
+    --h: 330px;
+    --sky: 68%;
+    --low: calc(44px - var(--w) * 0.292);
+    --sea: -46px;
+  }
+  .world[data-page='Town'] {
+    --h: 384px;
+    --w: min(151vw, 740px);
+    --left: -13vw;
+    --low: calc(84px - var(--w) * 0.316);
+    --sea: -20px;
+    --sky: 70%;
+  }
+  .giant {
+    display: none;
+  }
+  .world:not([data-page='Home']) .peaks {
+    bottom: -70px;
+  }
+  .orbit {
+    top: 104px;
+  }
+  .orbit svg {
+    width: 92px;
+    left: -46px;
+    top: -46px;
+  }
+  .orbit .sun {
+    bottom: -46px;
+  }
+  .tale {
+    left: 5%;
+    bottom: 68%;
+  }
+  .tale span {
+    max-width: 142px;
+    min-width: 104px;
+    padding: 9px 11px;
+    font-size: 12px;
+    border-radius: 14px;
+  }
+  .tale span::after {
+    left: 58px;
+    border-width: 8px;
+  }
+  .fade {
+    height: 64px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene {
+    transition: height 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .island {
+    transition:
+      left 0.9s cubic-bezier(0.4, 0, 0.2, 1),
+      bottom 0.9s cubic-bezier(0.4, 0, 0.2, 1),
+      width 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .orbit {
+    transition:
+      transform 1.2s cubic-bezier(0.5, 0, 0.2, 1.1),
+      left 0.9s;
+  }
+  .sky.day,
+  .stars,
+  .nightly,
+  .daily,
+  .lamp {
+    transition: opacity 0.7s;
+  }
+  .lamp {
+    transition:
+      opacity 0.7s,
+      scale 0.6s cubic-bezier(0.3, 1.8, 0.5, 1);
+  }
+  .lamp .body {
+    transition: fill 0.6s;
+  }
+  .plot {
+    transition: transform 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .float {
+    animation: float 7s ease-in-out infinite alternate;
+  }
+  .perch .tale {
+    animation: float 7s ease-in-out infinite alternate;
+  }
+  .clouds svg {
+    animation: drift 90s linear infinite;
+  }
+  .front svg {
+    animation-duration: 64s;
+  }
+  /* A whole string leans together, from where it is tied. */
+  .wish {
+    animation: lean 5.5s var(--wait) ease-in-out infinite alternate;
+  }
+  .rise {
+    animation: rise 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+  .flame,
+  .halo {
+    animation: glimmer 2.3s ease-in-out infinite alternate;
+  }
+  .film {
+    animation: glimmer 1.7s ease-in-out infinite alternate;
+  }
+  .beam {
+    transform-origin: 0 -86px;
+    animation: sweep 9s ease-in-out infinite alternate;
+  }
+  .fin {
+    transform-origin: 310px 430px;
+    animation: lean 4s ease-in-out infinite alternate;
+  }
+  .snore {
+    transform-box: view-box;
+    transform-origin: 50% 100%;
+    animation: snore 4.5s ease-in-out infinite alternate;
+  }
+  .breath {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: breathe 3.4s ease-in-out infinite alternate;
+  }
+  .luna .breath {
+    animation-delay: -1.4s;
+  }
+  .eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 5.2s infinite;
+  }
+  .sprig .eyes {
+    animation-delay: -2.1s;
+  }
+  .sway {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: sway 2.6s ease-in-out infinite alternate;
+  }
+  .twinkle,
+  .memory {
+    animation: twinkle 3s ease-in-out infinite alternate;
+  }
+  .landing .falling {
+    animation: land 1.9s var(--late) cubic-bezier(0.45, 0, 0.6, 1) both;
+  }
+  .landing .build {
+    animation: grow 0.7s calc(1.75s + var(--late)) cubic-bezier(0.2, 1.7, 0.4, 1) backwards;
+  }
+  .landing .pop {
+    animation: pop 0.6s calc(1.9s + var(--late)) ease-out;
+  }
+  .tale span {
+    animation: say 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  }
+  .tale.late span {
+    animation-delay: 1.9s;
+  }
+}
+@keyframes float {
+  to {
+    transform: translateY(-9px);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translateX(calc(var(--tile) * -1));
+  }
+}
+@keyframes lean {
+  from {
+    rotate: -1.6deg;
+  }
+  to {
+    rotate: 1.8deg;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(150px);
+    opacity: 0;
+  }
+}
+@keyframes glimmer {
+  to {
+    opacity: 0.55;
+  }
+}
+@keyframes sweep {
+  to {
+    rotate: 16deg;
+  }
+}
+@keyframes land {
+  0% {
+    opacity: 1;
+    transform: translate(var(--dx), var(--dy)) rotate(4deg);
+  }
+  30% {
+    transform: translate(calc(var(--dx) * 0.8 + 26px), calc(var(--dy) * 0.72)) rotate(-9deg);
+  }
+  62% {
+    transform: translate(calc(var(--dx) * 0.3 - 22px), calc(var(--dy) * 0.4)) rotate(8deg);
+  }
+  90% {
+    opacity: 1;
+    transform: translate(0, -34px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -16px) scale(0.3);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scale(0);
+  }
+}
+
+@keyframes breathe {
+  to {
+    scale: 1.025 0.965;
+  }
+}
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes sway {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(6deg);
+  }
+}
+@keyframes snore {
+  to {
+    transform: scaleY(1.045);
+  }
+}
+@keyframes twinkle {
+  to {
+    opacity: 0.15;
+  }
+}
+@keyframes say {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes meteor {
+  0% {
+    opacity: 0;
+    transform: rotate(-28deg);
+  }
+  1% {
+    opacity: 1;
+  }
+  6% {
+    opacity: 0.8;
+  }
+  9%,
+  100% {
+    opacity: 0;
+    transform: rotate(-28deg) translateX(-640px);
+  }
+}
+@keyframes glide {
+  0% {
+    opacity: 0.9;
+    transform: none;
+  }
+  25% {
+    transform: translate(-28vw, 26px) rotate(-7deg);
+  }
+  50% {
+    transform: translate(-55vw, -14px) rotate(5deg);
+  }
+  75% {
+    transform: translate(-82vw, 20px) rotate(-6deg);
+  }
+  100% {
+    opacity: 0.9;
+    transform: translate(calc(-100vw - 40px), -10px);
+  }
+}
+@keyframes wander {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  0% {
+    transform: none;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  45% {
+    opacity: 0.35;
+    transform: translate(46px, -70px) rotate(120deg);
+  }
+  70% {
+    opacity: 0.9;
+    transform: translate(-22px, -125px) rotate(210deg);
+  }
+  100% {
+    transform: translate(34px, -190px) rotate(330deg);
+  }
+}
+
+/* The air behind every page. It moves whole layers by transform and opacity, so it stays cheap. */
+.backdrop {
+  --spark: #9fb8e8;
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.field,
+.meteors {
+  position: absolute;
+  inset: 0;
+}
+[data-theme='light'] .field {
+  display: none;
+}
+.meteors i,
+.mote {
+  position: absolute;
+  opacity: 0;
+}
+.meteors i {
+  top: var(--y);
+  left: var(--x);
+  width: 130px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff, #bfe6ff80 25%, transparent);
+}
+.meteors i:nth-child(1) {
+  --x: 78%;
+  --y: 6%;
+  --every: 9s;
+  --wait: 1.5s;
+}
+.meteors i:nth-child(2) {
+  --x: 104%;
+  --y: 28%;
+  --every: 13s;
+  --wait: 5s;
+}
+.meteors i:nth-child(3) {
+  --x: 46%;
+  --y: 2%;
+  --every: 17s;
+  --wait: 9s;
+}
+.meteors i:nth-child(4) {
+  --x: 96%;
+  --y: 55%;
+  --every: 19s;
+  --wait: 3.5s;
+}
+.meteors i:nth-child(5) {
+  --x: 62%;
+  --y: 38%;
+  --every: 23s;
+  --wait: 12s;
+}
+[data-theme='light'] .meteors i {
+  left: 100%;
+  width: 24px;
+  height: 17px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--green) 38%, #fff);
+  clip-path: polygon(0 48%, 100% 0, 70% 100%, 47% 66%, 40% 92%, 34% 58%);
+}
+.mote {
+  bottom: var(--y);
+  left: var(--x);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffe79a;
+  box-shadow: 0 0 12px 3px #ffd45e8c;
+}
+[data-theme='light'] .mote {
+  width: 11px;
+  height: 7px;
+  border-radius: 80% 0;
+  background: #ee9fb0;
+  box-shadow: none;
+}
+.mote:nth-of-type(1) {
+  --x: 3%;
+  --y: 12%;
+  --every: 13s;
+  --wait: 0s;
+}
+.mote:nth-of-type(2) {
+  --x: 94%;
+  --y: 8%;
+  --every: 17s;
+  --wait: 2s;
+}
+.mote:nth-of-type(3) {
+  --x: 1%;
+  --y: 46%;
+  --every: 15s;
+  --wait: 6s;
+}
+.mote:nth-of-type(4) {
+  --x: 97%;
+  --y: 38%;
+  --every: 14s;
+  --wait: 8s;
+}
+.mote:nth-of-type(5) {
+  --x: 32%;
+  --y: 5%;
+  --every: 18s;
+  --wait: 4s;
+}
+.mote:nth-of-type(6) {
+  --x: 68%;
+  --y: 7%;
+  --every: 16s;
+  --wait: 10s;
+}
+.mote:nth-of-type(7) {
+  --x: 55%;
+  --y: 28%;
+  --every: 21s;
+  --wait: 1s;
+}
+.mote:nth-of-type(8) {
+  --x: 90%;
+  --y: 68%;
+  --every: 19s;
+  --wait: 5s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .field {
+    animation: twinkle 4.5s ease-in-out infinite alternate;
+  }
+  .field + .field {
+    animation-duration: 7s;
+    animation-delay: -3s;
+  }
+  .meteors i {
+    animation: meteor var(--every) var(--wait) linear infinite;
+  }
+  [data-theme='light'] .meteors i {
+    animation-name: glide;
+    animation-duration: calc(var(--every) * 2.4);
+  }
+  .mote {
+    animation: wander var(--every) var(--wait) ease-in-out infinite;
+  }
+}
