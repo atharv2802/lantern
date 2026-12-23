@@ -85,7 +85,7 @@ const stars = Array.from({ length: 150 }, () => [
 ]).filter(([x, y]) => !(y > 10 ? x > 3 && x < 41 : x > 36 && x < 64))
 const memories = Array.from({ length: 24 }, () => [44 + random() * 54, 13 + random() * 38])
 
-/* Shooting stars at night and paper planes by day. */
+/* Shooting stars. */
 const Meteors = () => (
   <div className="meteors">
     {[0, 1, 2, 3, 4].map((i) => (
@@ -173,7 +173,7 @@ type Color = 'gold' | 'sprig' | 'luna'
 export const colorOf = (w: Wish, members: Member[]): Color =>
   isBoth(w) ? 'gold' : members.find((m) => m.id === w.wants[0])!.color
 
-/* A lantern by night and a balloon by day. Gold is awake, the rest doze until a "me too". */
+/* Gold is awake, the rest doze until a "me too". */
 export function Lamp({ color }: { color: Color }) {
   const face =
     color === 'gold' ? (
@@ -186,24 +186,12 @@ export function Lamp({ color }: { color: Color }) {
     )
   return (
     <g className={'lamp ' + color}>
-      <g className="nightly">
-        <circle className="halo" r="46" fill={`url(#glow-${color})`} />
-        <path className="body" d="M-17-15C-17-27 17-27 17-15L12 19H-12Z" />
-        <path className="rib" d="M-7-23Q-9-4-5 19M7-23Q9-4 5 19" />
-        <ellipse className="flame" cy="11" rx="8" ry="7" />
-        <path className="rim" d="M-12 19H12v4H-12Z" />
-        {face}
-      </g>
-      <g className="daily">
-        <path
-          className="body"
-          d="M0-27C15-27 21-16 21-6 21 6 9 12 6 18H-6C-9 12-21 6-21-6-21-16-15-27 0-27Z"
-        />
-        <path className="rib" d="M0-27C-10-18-10 6-4 18M0-27C10-18 10 6 4 18" />
-        <path className="cords" d="M-6 18-5 24M6 18 5 24" />
-        <path className="basket" d="M-6 23H6L5 31H-5Z" />
-        {face}
-      </g>
+      <circle className="halo" r="46" fill={`url(#glow-${color})`} />
+      <path className="body" d="M-17-15C-17-27 17-27 17-15L12 19H-12Z" />
+      <path className="rib" d="M-7-23Q-9-4-5 19M7-23Q9-4 5 19" />
+      <ellipse className="flame" cy="11" rx="8" ry="7" />
+      <path className="rim" d="M-12 19H12v4H-12Z" />
+      {face}
     </g>
   )
 }
@@ -349,8 +337,7 @@ export default function Scene({
 
   return (
     <div className="scene" aria-hidden>
-      <div className="sky night" />
-      <div className="sky day" />
+      <div className="sky" />
       <svg className="stars">
         {stars.map(([x, y, r], i) => (
           <circle key={i} cx={x + '%'} cy={y + '%'} r={r} className={i % 7 ? '' : 'twinkle'} />
@@ -362,16 +349,10 @@ export default function Scene({
         ))}
       </svg>
       <Meteors />
-      <div className="orbit">
-        <svg className="moon" viewBox="-60 -60 120 120">
-          <circle className="ring" r="58" />
-          <path d="M8-29a30 30 0 1 0 21 38A25 25 0 0 1 8-29Z" />
-        </svg>
-        <svg className="sun" viewBox="-60 -60 120 120">
-          <circle className="ring" r="58" />
-          <circle r="25" />
-        </svg>
-      </div>
+      <svg className="sun" viewBox="-60 -60 120 120">
+        <circle className="halo" r="58" />
+        <circle r="25" />
+      </svg>
       <svg className="peaks">
         <pattern id="peaks" width="1100" height="300" patternUnits="userSpaceOnUse">
           <path d={peaks} />
