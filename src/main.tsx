@@ -468,7 +468,7 @@ function Home({
           <>
             <section className="wallet">
               <p className="kicker">{tonight ? 'Tonight' : 'You both want'}</p>
-              <h1 className={tonight ? 'sum named' : 'sum'}>
+              <h1 className={tonight || !both.length ? 'sum named' : 'sum'}>
                 {tonight ? tonight.name : both.length ? things(both.length) : 'Nothing yet'}
               </h1>
               <div className="cta">
