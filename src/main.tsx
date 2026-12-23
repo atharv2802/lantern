@@ -1,16 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import {
-  ArrowRight,
-  Check,
-  House,
-  MapPin,
-  Moon,
-  Plus,
-  RotateCcw,
-  Sparkles,
-  Sun,
-} from 'lucide-react'
+import { ArrowRight, Check, House, MapPin, Plus, RotateCcw, Sparkles } from 'lucide-react'
 import {
   act,
   add,
@@ -49,14 +39,6 @@ import { KindIcon, Kinds, Name, Pair, Photo } from './shared'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/manrope'
 import './style.css'
-
-function applyTheme(dark: boolean) {
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  document
-    .querySelector('meta[name="theme-color"]')!
-    .setAttribute('content', dark ? '#0a1030' : '#a9d9ea')
-}
-applyTheme(localStorage.theme !== 'light')
 
 const Logo = () => (
   <>
@@ -102,7 +84,6 @@ function Home({
   const [kind, setKind] = useState<Kind | ''>('')
   const [picked, setPicked] = useState<Wish>()
   const [visible, setVisible] = useState(!document.hidden)
-  const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
 
   useEffect(() => {
     const look = () => setVisible(!document.hidden)
@@ -244,11 +225,6 @@ function Home({
     navigate('Home')
     if (lost) setNotice('Done, but the photo did not get through. Open it to try again.')
   }
-  function toggleTheme() {
-    applyTheme(!dark)
-    localStorage.theme = dark ? 'light' : 'dark'
-    setDark(!dark)
-  }
 
   const content = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -270,7 +246,7 @@ function Home({
       return [
         open.length
           ? `${open.length} ${open.length === 1 ? 'lantern' : 'lanterns'} up, ${both.length} gold.`
-          : 'A dark sky. Hang up the first lantern!',
+          : 'A quiet sky. Hang up the first lantern!',
         ...(open.length > 9 ? ['Only nine fit in the sky. The rest are in the list.'] : []),
       ]
     if (page === 'Town') {
@@ -281,7 +257,7 @@ function Home({
       const older = town.length - plots(town).length
       return [
         done.length ? 'Tap a place to remember it.' : 'Nothing built yet. Shall we go somewhere?',
-        ...(older && dark
+        ...(older
           ? [`${older} older ${older === 1 ? 'one is a star' : 'ones are stars'} now.`]
           : []),
       ]
@@ -444,13 +420,6 @@ function Home({
         </button>
         <nav className="nav">{tabs}</nav>
         <div className="right">
-          <button
-            className="theme"
-            aria-label={dark ? 'Use light theme' : 'Use dark theme'}
-            onClick={toggleTheme}
-          >
-            {dark ? <Sun /> : <Moon />}
-          </button>
           <button
             className="plus"
             aria-label="Add a wish"

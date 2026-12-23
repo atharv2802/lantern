@@ -6,7 +6,7 @@ A sprout and a bunny live on the back of a sleepy whale. A lantern has the colou
 
 **[Try the demo](https://lantern-9tn.pages.dev/demo/)** with a made-up household. Open it in two windows to be both people.
 
-![A sleepy whale carries a small town and two creatures under a night sky, with a lantern for every wish, above the list of what they both want](docs/overview.png)
+![A sleepy whale carries a small town and two creatures at sunset, with a lantern for every wish, above the list of what they both want](docs/overview.png)
 
 ## How it works
 

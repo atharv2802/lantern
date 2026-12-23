@@ -390,14 +390,14 @@ test('an empty start', async ({ page }) => {
   await store(page, [])
   await page.goto('/')
   await expect(page.locator('.sum')).toHaveText('Nothing yet')
-  // The words keep clear of the moon.
-  const [words, moon] = await page.evaluate(() => {
+  // The words keep clear of the sun.
+  const [words, sun] = await page.evaluate(() => {
     const range = document.createRange()
     range.selectNodeContents(document.querySelector('.sum')!)
-    const box = document.querySelector('.orbit')!.getBoundingClientRect()
+    const box = document.querySelector('.sun')!.getBoundingClientRect()
     return [range.getBoundingClientRect().right, box.left]
   })
-  expect(words).toBeLessThan(moon)
+  expect(words).toBeLessThan(sun)
   await button(page, 'What shall we do tonight?').click()
   await expect(page.getByText('Nothing to pick from yet')).toBeVisible()
   await button(page, 'Close').click()
