@@ -6,6 +6,12 @@ export const showcase = import.meta.env.MODE === 'demo'
 const url = showcase ? '' : import.meta.env.VITE_SUPABASE_URL
 const key = showcase ? '' : import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 export const practice = showcase || (import.meta.env.DEV && !url && !key)
+/* The two sibling apps. A demo opens their demos. */
+const path = practice ? '/demo/' : '/'
+export const siblings = [
+  ['Tandem', 'https://tandem-31s.pages.dev' + path],
+  ['Trellis', 'https://trellis-bcx.pages.dev' + path],
+]
 export const db = !practice && url && key ? createClient(url, key) : null
 
 export const kinds = ['Eat', 'Watch', 'Go', 'Buy'] as const

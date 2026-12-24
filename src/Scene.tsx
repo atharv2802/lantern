@@ -5,6 +5,18 @@ import './scene.css'
 /* The whale carries the town. Each lantern is a wish, each building is something done. */
 export const LAND = 1900 // a lantern's way down, matching .landing in scene.css
 export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+/* A new page is there at once, and its parts rise into place one after another. */
+export function arrive(parts: Iterable<Element>) {
+  if (still()) return
+  ;[...parts].forEach((part, i) =>
+    part.animate([{ opacity: 0, transform: 'translateY(18px)' }, {}], {
+      duration: 420,
+      delay: Math.min(i, 6) * 50,
+      easing: 'cubic-bezier(.2,.8,.2,1)',
+      fill: 'backwards',
+    }),
+  )
+}
 
 let seed = 11
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647

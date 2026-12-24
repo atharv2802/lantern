@@ -412,3 +412,32 @@ test('everything rests with reduced motion', async ({ page }) => {
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
   await expect(page.locator('.landing .build')).toBeVisible()
 })
+
+test('the sibling apps open from the header, and a page is there at once', async ({ page }) => {
+  for (const width of [360, 700, 900, 1360]) {
+    await page.setViewportSize({ width, height: 780 })
+    await page.goto('/')
+    await expect(page.getByRole('link', { name: 'Open Tandem' })).toHaveAttribute(
+      'href',
+      'https://tandem-31s.pages.dev/demo/',
+    )
+    await expect(page.getByRole('link', { name: 'Open Trellis' })).toHaveAttribute(
+      'href',
+      'https://trellis-bcx.pages.dev/demo/',
+    )
+    await expect
+      .poll(() => page.evaluate(() => [...document.images].every((i) => i.naturalWidth)))
+      .toBe(true)
+    // Nothing in the header touches its neighbour or leaves the page.
+    const [apps, right] = [page.locator('.apps'), page.locator('.head .right')]
+    const [a, b] = [(await apps.boundingBox())!, (await right.boundingBox())!]
+    expect(a.x + a.width).toBeLessThan(b.x)
+    if (width > 690)
+      expect(a.x + a.width).toBeLessThanOrEqual((await page.locator('.head .nav').boundingBox())!.x)
+    expect(await sideways(page)).toBe(0)
+  }
+  const tabs = page.locator('.head .nav')
+  await tabs.getByRole('button', { name: 'Town' }).click()
+  await tabs.getByRole('button', { name: 'Wishes' }).click()
+  await expect(page.getByRole('heading', { name: 'Wishes', exact: true })).toBeVisible()
+})

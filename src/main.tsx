@@ -13,6 +13,7 @@ import {
   photo,
   practice,
   same,
+  siblings,
   soon,
   type Draft,
   type Household,
@@ -34,7 +35,7 @@ import {
   Trouble,
 } from './forms'
 import { canNotify, listening, signOut, start, startByDefault, stop } from './push'
-import Scene, { Backdrop, Maker, Outro, plots, still, Tale } from './Scene'
+import Scene, { arrive, Backdrop, Maker, Outro, plots, Tale } from './Scene'
 import { KindIcon, Kinds, Name, Pair, Photo } from './shared'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/manrope'
@@ -227,17 +228,7 @@ function Home({
   }
 
   const content = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    if (still()) return
-    const reveal = content.current!.animate(
-      [
-        { opacity: 0.45, transform: 'translateY(12px)' },
-        { opacity: 1, transform: 'none' },
-      ],
-      { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' },
-    )
-    return () => reveal.cancel()
-  }, [page])
+  useLayoutEffect(() => arrive(content.current!.children), [page])
 
   const town = done.filter((w) => !waiting.includes(w.id))
   /* What the pair say on each page, drawn from the real list. */
@@ -415,9 +406,17 @@ function Home({
         late={told.landed.length > 0}
       />
       <header className="head shell">
-        <button className="word" onClick={() => navigate('Home')}>
-          <Logo />
-        </button>
+        <div className="apps">
+          <button className="word" onClick={() => navigate('Home')}>
+            <Logo />
+          </button>
+          {siblings.map(([name, site]) => (
+            <a key={name} className="app" href={site} aria-label={'Open ' + name}>
+              <img src={`/${name.toLowerCase()}.svg`} alt="" />
+              <span>{name}</span>
+            </a>
+          ))}
+        </div>
         <nav className="nav">{tabs}</nav>
         <div className="right">
           <button
@@ -819,7 +818,7 @@ function Login() {
 }
 
 function App() {
-  const [session, setSession] = useState(practice ? 'practice' : '')
+  const [session, setSession] = useState(practice ? 'practice' : undefined)
   const [data, setData] = useState<Household>()
   const [trouble, setTrouble] = useState('')
   const revision = useRef(0)
@@ -865,10 +864,11 @@ function App() {
     <div className="world" data-page="Login">
       <Scene />
       <main className="shell login">
-        {!session ? (
+        {/* Until it is known who is signed in, only the sky shows. */}
+        {session === undefined ? null : !session ? (
           <Login />
         ) : (
-          <div className="panel">
+          <div className="panel opening">
             <h1 className="word">
               <Logo />
             </h1>
