@@ -331,6 +331,34 @@ test('a building opens its photo', async ({ page }) => {
   expect(await sideways(page)).toBe(0)
 })
 
+test('photos hang on a string that drifts until it is touched', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.landing')).not.toHaveCount(0) // the newest one hangs up after it lands
+  await tab(page, 'Town').click()
+  const string = page.getByRole('region', { name: 'Photos' })
+  const at = () => string.evaluate((el) => el.scrollLeft)
+  await expect(string.getByRole('button')).toHaveCount(7)
+  await expect(string.getByRole('button').first()).toContainText('Little Fern Café')
+  await expect.poll(at, { timeout: 9000 }).toBeGreaterThan(10)
+
+  // It holds still under a finger, and stays where it was moved to.
+  await string.dispatchEvent('touchstart')
+  await page.waitForTimeout(100)
+  const held = await at()
+  await page.waitForTimeout(1000)
+  expect(await at()).toBe(held)
+  await string.dispatchEvent('touchend')
+  await string.evaluate((el) => (el.scrollLeft = 250))
+  await page.waitForTimeout(1000)
+  expect(await at()).toBe(250)
+
+  await string.getByRole('button', { name: /^Lighthouse drive/ }).click()
+  const album = page.getByRole('dialog', { name: 'Lighthouse drive' })
+  await expect(album.getByAltText('Lighthouse drive')).toBeVisible()
+  await button(page, 'Close').click()
+  expect(await sideways(page)).toBe(0)
+})
+
 test('the footnote is on every page', async ({ page }) => {
   await page.goto('/')
   for (const name of ['Home', 'Wishes', 'Town']) {
@@ -403,6 +431,7 @@ test('an empty start', async ({ page }) => {
   await button(page, 'Close').click()
   await tab(page, 'Town').click()
   await expect(page.locator('.tale')).toContainText('Nothing built yet')
+  await expect(page.getByRole('region', { name: 'Photos' })).toHaveCount(0)
 })
 
 test('everything rests with reduced motion', async ({ page }) => {
@@ -411,6 +440,12 @@ test('everything rests with reduced motion', async ({ page }) => {
   await expect(page.locator('.tale')).toContainText('We did it! Little Fern Café')
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
   await expect(page.locator('.landing .build')).toBeVisible()
+  await tab(page, 'Town').click()
+  const string = page.getByRole('region', { name: 'Photos' })
+  await expect(string).toBeVisible()
+  await page.waitForTimeout(5000)
+  expect(await string.evaluate((el) => el.scrollLeft)).toBe(0)
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
 })
 
 test('the sibling apps open from the header, and a page is there at once', async ({ page }) => {

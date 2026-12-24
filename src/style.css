@@ -85,9 +85,10 @@ button svg,
   height: 17px;
 }
 .shell {
+  --side: 32px;
   width: min(1200px, 100%);
   margin: auto;
-  padding-inline: 32px;
+  padding-inline: var(--side);
 }
 
 /* Header and navigation */
@@ -412,6 +413,168 @@ footer {
   color: var(--dim);
 }
 
+/* Photos on a string of lights, above the list of the town */
+.keepsakes {
+  --cell: 176px;
+  margin: -34px calc(var(--side) * -1) 14px;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+  mask: linear-gradient(
+    90deg,
+    transparent,
+    #000 var(--side),
+    #000 calc(100% - var(--side)),
+    transparent
+  );
+}
+.keepsakes ul {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  padding-bottom: 26px;
+  list-style: none;
+}
+/* The string runs on past the first and the last photo. */
+.keepsakes ul::before,
+.keepsakes ul::after {
+  content: '';
+  flex: 1 0 var(--side);
+  height: 0;
+  margin-top: calc(var(--cell) * 0.05 - 0.75px);
+  border-top: 1.5px solid var(--string);
+}
+.keepsakes li {
+  position: relative;
+  width: var(--cell);
+}
+.keepsakes svg {
+  overflow: visible;
+}
+.keepsakes li > svg {
+  width: 100%;
+}
+.cord {
+  fill: none;
+  stroke: var(--string);
+  stroke-width: 1.4;
+}
+.bulb {
+  fill: var(--wood);
+}
+.bulb .gold {
+  fill: #ffe3a3;
+}
+.bulb .sprig {
+  fill: #8ee0b4;
+}
+.bulb .luna {
+  fill: #c8b4f7;
+}
+.keepsakes button {
+  display: block;
+  position: relative;
+  width: calc(100% - 30px);
+  margin: calc(var(--cell) * -0.15 - 6px) auto 0;
+  padding-top: 20px;
+  transform-origin: top;
+  rotate: calc(var(--swing, 0deg) * (0.75 + var(--i) * 0.08));
+}
+/* The peg */
+.keepsakes button::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 29px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #d9a066 46%, #8f5f38 46% 54%, #c98f55 54%);
+}
+.print {
+  display: grid;
+  padding: 8px 8px 9px;
+  border-radius: 5px;
+  background: #fffaf0;
+  color: #1e2b3a;
+  box-shadow: 0 7px 18px #0005;
+  transform-origin: top;
+}
+.print .logo {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin-bottom: 7px;
+  border-radius: 2px;
+}
+.print b,
+.print small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+.print b {
+  font-size: 12.5px;
+}
+.print small {
+  font-size: 11.5px;
+  color: #6a6f78;
+}
+@media (pointer: coarse) {
+  .keepsakes {
+    scrollbar-width: none;
+  }
+}
+@media (max-width: 690px) {
+  .keepsakes {
+    --cell: 148px;
+    margin-block: -22px 4px;
+  }
+  .keepsakes button {
+    width: calc(100% - 22px);
+  }
+  .print b {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .print {
+    animation:
+      peg 1.5s calc(var(--i) * 70ms) backwards ease-out,
+      breeze calc(4.4s + var(--i) * 0.3s) calc(1.5s + var(--i) * 70ms) infinite ease-in-out;
+  }
+  .bulb {
+    animation: glow 3.4s calc(var(--i) * -0.7s) infinite alternate ease-in-out;
+  }
+}
+@keyframes peg {
+  from {
+    rotate: 16deg;
+    opacity: 0;
+  }
+  25% {
+    rotate: -9deg;
+    opacity: 1;
+  }
+  50% {
+    rotate: 5deg;
+  }
+  75% {
+    rotate: -2deg;
+  }
+}
+@keyframes glow {
+  to {
+    opacity: 0.5;
+  }
+}
+@keyframes breeze {
+  50% {
+    rotate: 1.4deg;
+  }
+}
+
 /* Inputs */
 input {
   min-width: 0;
@@ -673,7 +836,7 @@ blockquote {
 
 @media (max-width: 1030px) {
   .shell {
-    padding-inline: 22px;
+    --side: 22px;
   }
   .wallet {
     padding-top: 34px;
@@ -709,7 +872,7 @@ blockquote {
 }
 @media (max-width: 690px) {
   .shell {
-    padding-inline: 15px;
+    --side: 15px;
   }
   .head .nav {
     display: none;

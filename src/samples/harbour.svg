@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <path fill="#3a2140" d="M0 0h400v300H0z" />
+  <path fill="#8b2f45" d="M0 0h62v210H0zM338 0h62v210h-62z" />
+  <path fill="none" stroke="#6d2238" stroke-width="7" d="M20 0v210M42 0v210M358 0v210M380 0v210" />
+  <path fill="#fff6e6" d="M70 32h260v154H70z" />
+  <path fill="#33507f" d="M80 42h240v134H80z" />
+  <circle cx="200" cy="82" r="24" fill="#fff0c2" />
+  <path fill="#274067" d="M80 130h240v46H80z" />
+  <path fill="none" stroke="#fff0c2" stroke-linecap="round" stroke-width="4" d="M184 140h32M174 152h50M190 164h22" />
+  <path fill="#e0604a" d="M110 134h62l-12 18h-38z" />
+  <path fill="#fffaf0" d="M138 128V84l26 44z" />
+  <path fill="#24142b" d="M0 236q50-20 100 0t100 0 100 0 100 0v64H0z" />
+  <path fill="#8ee0b4" d="M134 246c0-46 56-46 56 0v54h-56z" />
+  <path fill="#5fa57d" d="M162 212c-4-16-20-20-28-14 4 12 16 18 28 14zM162 212c2-16 18-24 28-16-4 12-16 18-28 16z" />
+  <path fill="#c8b4f7" d="M210 246c0-46 56-46 56 0v54h-56zM218 220c-10-34 2-50 10-44s8 26 6 40zM242 216c0-34 14-48 20-40s-2 32-8 44z" />
+</svg>
