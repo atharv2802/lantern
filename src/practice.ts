@@ -1,6 +1,11 @@
 import { day, same, type Api, type Kind, type Wish } from './data'
+import armchair from './samples/armchair.svg'
 import cake from './samples/cake.svg'
+import dosa from './samples/dosa.svg'
+import harbour from './samples/harbour.svg'
+import lake from './samples/lake.svg'
 import lighthouse from './samples/lighthouse.svg'
+import trek from './samples/trek.svg'
 
 /* A made-up household, kept in this browser. Two windows share it, one for each person. */
 const members = [
@@ -9,7 +14,15 @@ const members = [
 ]
 const me = () => members.find((m) => m.id === sessionStorage.me)?.id ?? members[0].id
 
-const samples: Record<string, string> = { 'Little Fern Café': cake, 'Lighthouse drive': lighthouse }
+const samples: Record<string, string> = {
+  'Little Fern Café': cake,
+  'Moonlit Harbour': harbour,
+  'Lighthouse drive': lighthouse,
+  'Camping by the lake': lake,
+  'The blue armchair': armchair,
+  'Dosa on the corner': dosa,
+  'Sunrise trek': trek,
+}
 
 function sample(): Wish[] {
   const [k, m] = members.map((x) => x.id)

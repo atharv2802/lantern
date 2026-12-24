@@ -35,6 +35,7 @@ import {
   Trouble,
 } from './forms'
 import { canNotify, listening, signOut, start, startByDefault, stop } from './push'
+import Keepsakes from './Keepsakes'
 import Scene, { arrive, Backdrop, Maker, Outro, plots, Tale } from './Scene'
 import { KindIcon, Kinds, Name, Pair, Photo } from './shared'
 import '@fontsource-variable/dm-sans'
@@ -231,6 +232,7 @@ function Home({
   useLayoutEffect(() => arrive(content.current!.children), [page])
 
   const town = done.filter((w) => !waiting.includes(w.id))
+  const photos = town.filter((w) => w.photo)
   /* What the pair say on each page, drawn from the real list. */
   function tales(): string[] {
     if (page === 'Wishes')
@@ -581,6 +583,13 @@ function Home({
                 </button>
               )}
             </div>
+            {page === 'Town' && photos.length > 0 && (
+              <Keepsakes
+                wishes={photos}
+                paused={Boolean(dialog)}
+                open={(wish) => show({ type: 'album', wish })}
+              />
+            )}
             {tools(page === 'Wishes' ? 'Search wishes' : 'Search places')}
             {page === 'Wishes' ? (
               <>

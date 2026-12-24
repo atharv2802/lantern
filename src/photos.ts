@@ -1,4 +1,4 @@
-/* A large copy to look at and a tiny one for the list. Drawing them again also leaves out
+/* A large copy to look at and a small one for the list and the string. Drawing them again also leaves out
    everything a camera hides in a photo, such as where it was taken. */
 export interface Pictures {
   large: Blob
@@ -33,7 +33,7 @@ export async function shrink(file: File): Promise<Pictures> {
     )
     let large = await jpeg(canvas, 0.8)
     if (large.size > 9e5) large = await jpeg(canvas, 0.5)
-    return { large, small: await jpeg(draw(image, 160, 160), 0.75) }
+    return { large, small: await jpeg(draw(image, 300, 300), 0.75) }
   } catch {
     throw Error('This photo could not be opened. Try another one.')
   } finally {
